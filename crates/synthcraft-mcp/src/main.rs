@@ -295,6 +295,12 @@ pub enum CliSub {
     LoadWavetable { spec: String },
     /// Import a Standard MIDI File (.mid) into the 16-step sequencer
     ImportMidi { path: String },
+    /// Show the generic pocket 6-op controller map
+    PocketCcMap,
+    /// Catalog a standard MIDI SysEx dump file from a pocket 6-op unit
+    InspectPocketDump { path: String },
+    /// Build a sampling plan and SFZ template for a pocket 6-op program
+    PocketSamplePlan { program: String },
     /// Manage the 3U CLAP Host module (scan, inspect, configure, status)
     #[command(subcommand)]
     ClapHost(ClapHostSub),
@@ -799,6 +805,9 @@ fn run_cli_subcommand(
         CliSub::SetTuning { preset, scala_scl } => Command::SetTuning { preset, scala_scl },
         CliSub::LoadWavetable { spec } => Command::LoadWavetable { spec },
         CliSub::ImportMidi { path } => Command::ImportMidiFile { path },
+        CliSub::PocketCcMap => Command::PocketCcMap,
+        CliSub::InspectPocketDump { path } => Command::InspectPocketDump { path },
+        CliSub::PocketSamplePlan { program } => Command::PocketSamplePlan { program },
         CliSub::ClapHost(sub) => match sub {
             ClapHostSub::Scan => {
                 let files: Vec<String> = synthcraft_clap_host::scan_clap_files(&[])
@@ -1262,6 +1271,9 @@ fn enforce_command(
             }
         }
         Command::ImportMidiFile { path } => Command::ImportMidiFile {
+            path: policy.check_read(&path)?.to_string_lossy().into_owned(),
+        },
+        Command::InspectPocketDump { path } => Command::InspectPocketDump {
             path: policy.check_read(&path)?.to_string_lossy().into_owned(),
         },
         Command::LoadWavetable { spec } => {
@@ -1781,6 +1793,27 @@ pub fn handle_mcp_request(
                     enforce_command(Command::ImportMidiFile { path }, policy)
                         .and_then(|c| c.dispatch(engine))
                 }
+                "pocket_cc_map" => {
+                    enforce_command(Command::PocketCcMap, policy).and_then(|c| c.dispatch(engine))
+                }
+                "inspect_pocket_dump" => {
+                    let path = args
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    enforce_command(Command::InspectPocketDump { path }, policy)
+                        .and_then(|c| c.dispatch(engine))
+                }
+                "pocket_sample_plan" => {
+                    let program = args
+                        .get("program")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    enforce_command(Command::PocketSamplePlan { program }, policy)
+                        .and_then(|c| c.dispatch(engine))
+                }
                 "scan_clap_plugins" => {
                     let files: Vec<String> = synthcraft_clap_host::scan_clap_files(&[])
                         .into_iter()
@@ -2191,6 +2224,9 @@ fn mcp_tools_schema() -> Value {
         { "name": "set_tuning", "description": "Set microtonal tuning preset (equal_12, just_5_limit, pythagorean, equal_19, equal_24, equal_31, bohlen_pierce) or pass custom Scala .scl text in scala_scl.", "inputSchema": { "type": "object", "properties": { "preset": { "type": "string" }, "scala_scl": { "type": "string" } } } },
         { "name": "load_wavetable", "description": "Load a built-in morphing wavetable (analog_morph, formant_vowel, metallic_bell, acid_fold) or a .wav file (inside --automation-read-root) and switch VCO1 to Wavetable mode.", "inputSchema": { "type": "object", "properties": { "spec": { "type": "string" } }, "required": ["spec"] } },
         { "name": "import_midi_file", "description": "Import a Standard MIDI File (.mid, inside --automation-read-root) and quantize the first bar into the 16-step sequencer.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
+        { "name": "pocket_cc_map", "description": "Show the generic pocket 6-op controller map (standard MIDI CC meanings, no vendor map).", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "inspect_pocket_dump", "description": "Catalog a standard MIDI SysEx dump file from a pocket 6-op unit (inside --automation-read-root). Reports message count, sizes, estimated voices, and heuristic names. Voice parameters are not decoded in v1.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
+        { "name": "pocket_sample_plan", "description": "Build a sampling plan and SFZ template for a pocket 6-op program name (every minor third across 36..84).", "inputSchema": { "type": "object", "properties": { "program": { "type": "string" } }, "required": ["program"] } },
         { "name": "scan_clap_plugins", "description": "Scan standard system CLAP directories for installed .clap plugins.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "inspect_clap_plugin", "description": "Inspect an external .clap plugin binary (inside --automation-read-root) and return its plugin descriptors and automatable parameters.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" }, "plugin_index": { "type": "integer" } }, "required": ["path"] } },
         { "name": "configure_clap_host", "description": "Configure the 3U CLAP Host rack module (plugin_path inside --automation-read-root, plugin_index, cv_param_id, mix 0..1, cv_depth -1..1).", "inputSchema": { "type": "object", "properties": { "plugin_path": { "type": "string" }, "plugin_index": { "type": "integer" }, "cv_param_id": { "type": "integer" }, "mix": { "type": "number" }, "cv_depth": { "type": "number" } } } },
@@ -2531,7 +2567,7 @@ mod tests {
             .as_array()
             .map(Vec::len)
             .unwrap_or(0);
-        assert_eq!(tools, 61);
+        assert_eq!(tools, 64);
         let _ = std::fs::remove_file(&db);
     }
 

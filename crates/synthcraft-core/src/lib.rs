@@ -31,6 +31,7 @@ pub mod params;
 pub mod physical;
 pub mod pipe_organ;
 pub mod plugin;
+pub mod pocket_6op;
 pub mod preset_bank;
 pub mod rack;
 pub mod rack_presets;
@@ -759,6 +760,13 @@ pub enum Command {
     },
     ImportMidiFile {
         path: String,
+    },
+    PocketCcMap,
+    InspectPocketDump {
+        path: String,
+    },
+    PocketSamplePlan {
+        program: String,
     },
     ConfigureClapHost {
         plugin_path: Option<String>,
@@ -1515,6 +1523,34 @@ impl Command {
                     "imported_mid": path,
                     "note_count": pat.note_count,
                     "bpm": p.bpm,
+                }))
+            }
+            Self::PocketCcMap => {
+                let map = crate::pocket_6op::pocket_cc_map();
+                Ok(json!({ "cc_map": map, "count": map.len() }))
+            }
+            Self::InspectPocketDump { path } => {
+                let bytes =
+                    std::fs::read(Path::new(path)).map_err(|e| SynthError::Io(e.to_string()))?;
+                let cat = crate::pocket_6op::catalog_pocket_dump(&bytes)?;
+                Ok(json!({
+                    "inspected_dump": path,
+                    "message_count": cat.message_count,
+                    "total_bytes": cat.total_bytes,
+                    "estimated_voices": cat.estimated_voices,
+                    "messages": cat.messages,
+                    "names": cat.names,
+                }))
+            }
+            Self::PocketSamplePlan { program } => {
+                let plan = crate::pocket_6op::pocket_sample_plan(program)?;
+                let sfz = crate::pocket_6op::pocket_sfz_template(&plan);
+                Ok(json!({
+                    "program": plan.program_name,
+                    "midi_notes": plan.midi_notes,
+                    "hold_seconds": plan.hold_seconds,
+                    "bank_folder": plan.bank_folder,
+                    "sfz_template": sfz,
                 }))
             }
             Self::ConfigureClapHost {
