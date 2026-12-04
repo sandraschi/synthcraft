@@ -1897,6 +1897,34 @@ pub fn handle_mcp_request(
                         .and_then(|resolved| export_wasm_bundle(&resolved))
                 }
                 "djcraft_live_status" => synthcraft_core::query_djcraft_live_status(),
+                "vcv_bridge_status" => synthcraft_core::vcv_bridge_health(),
+                "vcv_bridge_state" => synthcraft_core::vcv_bridge_state(),
+                "vcv_bridge_add_module" => {
+                    let plugin = args.get("plugin").and_then(Value::as_str).unwrap_or_default();
+                    let model = args.get("model").and_then(Value::as_str).unwrap_or_default();
+                    let x = args.get("x").and_then(Value::as_f64).unwrap_or(0.0);
+                    let y = args.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+                    synthcraft_core::vcv_bridge_add_module(plugin, model, x, y)
+                }
+                "vcv_bridge_add_cable" => {
+                    let out_mod = args.get("output_module_id").and_then(Value::as_i64).unwrap_or(0);
+                    let out_id = args.get("output_id").and_then(Value::as_i64).unwrap_or(0);
+                    let in_mod = args.get("input_module_id").and_then(Value::as_i64).unwrap_or(0);
+                    let in_id = args.get("input_id").and_then(Value::as_i64).unwrap_or(0);
+                    synthcraft_core::vcv_bridge_add_cable(out_mod, out_id, in_mod, in_id)
+                }
+                "vcv_bridge_set_param" => {
+                    let mod_id = args.get("module_id").and_then(Value::as_i64).unwrap_or(0);
+                    let param_id = args.get("param_id").and_then(Value::as_i64).unwrap_or(0);
+                    let val = args.get("value").and_then(Value::as_f64).unwrap_or(0.0);
+                    synthcraft_core::vcv_bridge_set_param(mod_id, param_id, val)
+                }
+                "vcv_bridge_load_patch" => {
+                    let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
+                    policy
+                        .check_read(path)
+                        .and_then(|resolved| synthcraft_core::vcv_bridge_load_patch(&resolved.to_string_lossy()))
+                }
                 "forge_and_load_djcraft_deck" => {
                     let deck = args.get("deck").and_then(Value::as_str).unwrap_or("B");
                     let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
@@ -2235,6 +2263,12 @@ fn mcp_tools_schema() -> Value {
         { "name": "record_sequencer_notes", "description": "Step-record a sequence of MIDI notes (0..127) into the active patch's 16-step sequencer starting at start_step (0..15) with velocity (0.05..1.0; >=0.88 sets accent).", "inputSchema": { "type": "object", "properties": { "notes": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 127 } }, "start_step": { "type": "integer", "minimum": 0, "maximum": 15 }, "velocity": { "type": "number" } }, "required": ["notes"] } },
         { "name": "export_wasm_bundle", "description": "Export the Web Audio AudioWorklet bridge (synthcraft-worklet.js) and compiled synthcraft_wasm.wasm (if built) into output_dir (inside --automation-write-root).", "inputSchema": { "type": "object", "properties": { "output_dir": { "type": "string" } }, "required": ["output_dir"] } },
         { "name": "djcraft_live_status", "description": "Query a running DJCraft GUI's live 4-deck BPM, playing state, and Camelot keys via its loopback live.port IPC.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "vcv_bridge_status", "description": "Query a running VCV Rack 2 instance's VCVBridge plugin (:11265) for health, headless mode, and live module count.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "vcv_bridge_state", "description": "Return all live modules, parameter values/ranges, and cables from a running VCV Rack 2 via VCVBridge (:11265).", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "vcv_bridge_add_module", "description": "Spawn a module (e.g. Fundamental/VCO or SynthCraft/SynthCraft) live inside a running VCV Rack 2 via VCVBridge.", "inputSchema": { "type": "object", "properties": { "plugin": { "type": "string" }, "model": { "type": "string" }, "x": { "type": "number" }, "y": { "type": "number" } }, "required": ["plugin", "model"] } },
+        { "name": "vcv_bridge_add_cable", "description": "Patch a live cable between two modules inside a running VCV Rack 2 via VCVBridge.", "inputSchema": { "type": "object", "properties": { "output_module_id": { "type": "integer" }, "output_id": { "type": "integer" }, "input_module_id": { "type": "integer" }, "input_id": { "type": "integer" } }, "required": ["output_module_id", "output_id", "input_module_id", "input_id"] } },
+        { "name": "vcv_bridge_set_param", "description": "Set any module parameter live inside a running VCV Rack 2 via VCVBridge.", "inputSchema": { "type": "object", "properties": { "module_id": { "type": "integer" }, "param_id": { "type": "integer" }, "value": { "type": "number" } }, "required": ["module_id", "param_id", "value"] } },
+        { "name": "vcv_bridge_load_patch", "description": "Hot-load a .vcv patch file (inside --automation-read-root) into a running VCV Rack 2 without restarting Rack.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
         { "name": "forge_and_load_djcraft_deck", "description": "Render a BPM/Camelot-locked WAV stem (output_path inside --automation-write-root) and load it directly onto Deck A/B/C/D of a running DJCraft GUI.", "inputSchema": { "type": "object", "properties": { "deck": { "type": "string" }, "bars": { "type": "integer", "minimum": 1, "maximum": 16 }, "output_path": { "type": "string" } }, "required": ["output_path"] } },
         { "name": "reset_factory_patches", "description": "Reset all factory patches to their default state.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "set_sequencer_length", "description": "Set the acid sequencer pattern length to 16, 32, 48, or 64 steps (1..4 bars).", "inputSchema": { "type": "object", "properties": { "steps": { "type": "integer", "enum": [16, 32, 48, 64] } }, "required": ["steps"] } },

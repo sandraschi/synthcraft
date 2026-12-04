@@ -325,6 +325,9 @@ pub fn render_vcv_eurorack_canvas(app: &mut SynthCraftApp, ui: &mut egui::Ui) {
     let purple = Color32::from_rgb(168, 85, 247);
     let red = Color32::from_rgb(239, 68, 68);
 
+    crate::vcv_bridge_ui::render_vcv_bridge_panel(ui);
+    ui.add_space(4.0);
+
     // Rack Toolbar
     ui.horizontal_wrapped(|ui| {
         ui.strong("3U Eurorack Modular Skiff");

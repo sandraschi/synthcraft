@@ -42,6 +42,7 @@ pub mod sandbox;
 pub mod scenes;
 pub mod smf_import;
 pub mod tuning;
+pub mod vcv_bridge;
 pub mod vocoder;
 pub mod wavetable;
 
@@ -110,6 +111,13 @@ pub use rt::{RtOptions, SynthRt, MAX_VOICES};
 pub use scenes::{PerformanceScene, SceneMorphBank, SCENE_COUNT};
 pub use smf_import::{import_midi_smf_file, parse_smf_to_steps, ImportedMidiPattern};
 pub use tuning::{build_pitch_table, parse_scala_scl, TuningPreset};
+pub use vcv_bridge::{vcv_bridge_port, VCV_BRIDGE_DEFAULT_PORT};
+#[cfg(not(target_arch = "wasm32"))]
+pub use vcv_bridge::{
+    vcv_bridge_add_cable, vcv_bridge_add_module, vcv_bridge_health, vcv_bridge_load_patch,
+    vcv_bridge_remove_cable, vcv_bridge_remove_module, vcv_bridge_save_patch,
+    vcv_bridge_set_param, vcv_bridge_state,
+};
 pub use vocoder::{VocoderParams, VocoderPhrase, VocoderRuntime, VOCODER_BANDS};
 pub use wavetable::Wavetable;
 

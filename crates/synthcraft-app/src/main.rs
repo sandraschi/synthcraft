@@ -20,6 +20,7 @@ mod rack_ui;
 mod saver;
 mod settings_ui;
 mod subapps;
+mod vcv_bridge_ui;
 mod visualizers_ui;
 
 use app::{Page, SynthCraftApp};
