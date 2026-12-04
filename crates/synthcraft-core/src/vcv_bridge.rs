@@ -46,9 +46,7 @@ fn http_json(method: &str, path: &str, body: Option<&Value>) -> Result<Value, Sy
             payload.len()
         )
     } else {
-        format!(
-            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
-        )
+        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n")
     };
 
     stream
@@ -102,7 +100,11 @@ pub fn vcv_bridge_add_module(
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn vcv_bridge_remove_module(module_id: i64) -> Result<Value, SynthError> {
-    http_json("POST", "/module/remove", Some(&json!({ "module_id": module_id })))
+    http_json(
+        "POST",
+        "/module/remove",
+        Some(&json!({ "module_id": module_id })),
+    )
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -126,11 +128,19 @@ pub fn vcv_bridge_add_cable(
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn vcv_bridge_remove_cable(cable_id: i64) -> Result<Value, SynthError> {
-    http_json("POST", "/cable/remove", Some(&json!({ "cable_id": cable_id })))
+    http_json(
+        "POST",
+        "/cable/remove",
+        Some(&json!({ "cable_id": cable_id })),
+    )
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn vcv_bridge_set_param(module_id: i64, param_id: i64, value: f64) -> Result<Value, SynthError> {
+pub fn vcv_bridge_set_param(
+    module_id: i64,
+    param_id: i64,
+    value: f64,
+) -> Result<Value, SynthError> {
     http_json(
         "POST",
         "/param/set",
@@ -163,13 +173,23 @@ mod tests {
 
     #[test]
     fn empty_plugin_rejected_before_connect() {
-        let err = vcv_bridge_add_module("", "VCO", 0.0, 0.0).unwrap_err();
-        assert!(err.to_string().contains("plugin and model are required"));
+        let res = vcv_bridge_add_module("", "VCO", 0.0, 0.0);
+        assert!(
+            res.as_ref()
+                .err()
+                .is_some_and(|e| e.to_string().contains("plugin and model are required")),
+            "unexpected result: {res:?}"
+        );
     }
 
     #[test]
     fn empty_patch_path_rejected_before_connect() {
-        let err = vcv_bridge_load_patch("   ").unwrap_err();
-        assert!(err.to_string().contains("path is required"));
+        let res = vcv_bridge_load_patch("   ");
+        assert!(
+            res.as_ref()
+                .err()
+                .is_some_and(|e| e.to_string().contains("path is required")),
+            "unexpected result: {res:?}"
+        );
     }
 }

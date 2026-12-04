@@ -1900,16 +1900,28 @@ pub fn handle_mcp_request(
                 "vcv_bridge_status" => synthcraft_core::vcv_bridge_health(),
                 "vcv_bridge_state" => synthcraft_core::vcv_bridge_state(),
                 "vcv_bridge_add_module" => {
-                    let plugin = args.get("plugin").and_then(Value::as_str).unwrap_or_default();
-                    let model = args.get("model").and_then(Value::as_str).unwrap_or_default();
+                    let plugin = args
+                        .get("plugin")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let model = args
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
                     let x = args.get("x").and_then(Value::as_f64).unwrap_or(0.0);
                     let y = args.get("y").and_then(Value::as_f64).unwrap_or(0.0);
                     synthcraft_core::vcv_bridge_add_module(plugin, model, x, y)
                 }
                 "vcv_bridge_add_cable" => {
-                    let out_mod = args.get("output_module_id").and_then(Value::as_i64).unwrap_or(0);
+                    let out_mod = args
+                        .get("output_module_id")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
                     let out_id = args.get("output_id").and_then(Value::as_i64).unwrap_or(0);
-                    let in_mod = args.get("input_module_id").and_then(Value::as_i64).unwrap_or(0);
+                    let in_mod = args
+                        .get("input_module_id")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
                     let in_id = args.get("input_id").and_then(Value::as_i64).unwrap_or(0);
                     synthcraft_core::vcv_bridge_add_cable(out_mod, out_id, in_mod, in_id)
                 }
@@ -1921,9 +1933,9 @@ pub fn handle_mcp_request(
                 }
                 "vcv_bridge_load_patch" => {
                     let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
-                    policy
-                        .check_read(path)
-                        .and_then(|resolved| synthcraft_core::vcv_bridge_load_patch(&resolved.to_string_lossy()))
+                    policy.check_read(path).and_then(|resolved| {
+                        synthcraft_core::vcv_bridge_load_patch(&resolved.to_string_lossy())
+                    })
                 }
                 "forge_and_load_djcraft_deck" => {
                     let deck = args.get("deck").and_then(Value::as_str).unwrap_or("B");
@@ -2601,7 +2613,7 @@ mod tests {
             .as_array()
             .map(Vec::len)
             .unwrap_or(0);
-        assert_eq!(tools, 64);
+        assert_eq!(tools, 70);
         let _ = std::fs::remove_file(&db);
     }
 
