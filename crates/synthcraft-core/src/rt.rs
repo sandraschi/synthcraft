@@ -190,6 +190,7 @@ pub struct SynthRt {
     pipe_organ: crate::pipe_organ::PipeOrganRuntime,
     vocoder: crate::vocoder::VocoderRuntime,
     mastering: crate::mastering::MasteringRuntime,
+    storytold: crate::storytold::StorytoldVoiceBus,
 }
 
 impl std::fmt::Debug for SynthRt {
@@ -278,6 +279,7 @@ impl SynthRt {
             pipe_organ: crate::pipe_organ::PipeOrganRuntime::new(),
             vocoder: crate::vocoder::VocoderRuntime::new(),
             mastering: crate::mastering::MasteringRuntime::new(),
+            storytold: crate::storytold::StorytoldVoiceBus::new(sr),
         }
     }
 
@@ -1104,6 +1106,7 @@ impl SynthRt {
             (out_l, out_r) = self
                 .mastering
                 .process_stereo(out_l, out_r, &self.patch.mastering, sr);
+            (out_l, out_r) = self.storytold.process_frame(out_l, out_r);
 
             if self.opts.dc_blocker {
                 out_l = self.dc.process(out_l);
