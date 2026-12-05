@@ -111,13 +111,13 @@ pub use rt::{RtOptions, SynthRt, MAX_VOICES};
 pub use scenes::{PerformanceScene, SceneMorphBank, SCENE_COUNT};
 pub use smf_import::{import_midi_smf_file, parse_smf_to_steps, ImportedMidiPattern};
 pub use tuning::{build_pitch_table, parse_scala_scl, TuningPreset};
-pub use vcv_bridge::{vcv_bridge_port, VCV_BRIDGE_DEFAULT_PORT};
 #[cfg(not(target_arch = "wasm32"))]
 pub use vcv_bridge::{
     vcv_bridge_add_cable, vcv_bridge_add_module, vcv_bridge_health, vcv_bridge_load_patch,
-    vcv_bridge_remove_cable, vcv_bridge_remove_module, vcv_bridge_save_patch,
-    vcv_bridge_set_param, vcv_bridge_state,
+    vcv_bridge_remove_cable, vcv_bridge_remove_module, vcv_bridge_save_patch, vcv_bridge_set_param,
+    vcv_bridge_state,
 };
+pub use vcv_bridge::{vcv_bridge_port, VCV_BRIDGE_DEFAULT_PORT};
 pub use vocoder::{VocoderParams, VocoderPhrase, VocoderRuntime, VOCODER_BANDS};
 pub use wavetable::Wavetable;
 
@@ -775,6 +775,13 @@ pub enum Command {
     },
     PocketSamplePlan {
         program: String,
+    },
+    ValidatePocketBank {
+        path: String,
+    },
+    ExportPocketSfz {
+        program: String,
+        output_path: String,
     },
     ConfigureClapHost {
         plugin_path: Option<String>,
@@ -1559,6 +1566,30 @@ impl Command {
                     "hold_seconds": plan.hold_seconds,
                     "bank_folder": plan.bank_folder,
                     "sfz_template": sfz,
+                }))
+            }
+            Self::ValidatePocketBank { path } => {
+                let bytes =
+                    std::fs::read(Path::new(path)).map_err(|e| SynthError::Io(e.to_string()))?;
+                let bank = crate::pocket_6op::parse_pocket_json_bank(&bytes)?;
+                Ok(json!({
+                    "validated_bank": path,
+                    "slot_count": bank.slots.len(),
+                    "slots": bank.slots,
+                }))
+            }
+            Self::ExportPocketSfz {
+                program,
+                output_path,
+            } => {
+                let plan = crate::pocket_6op::pocket_sample_plan(program)?;
+                let sfz = crate::pocket_6op::pocket_sfz_template(&plan);
+                std::fs::write(Path::new(output_path), sfz.as_bytes())
+                    .map_err(|e| SynthError::Io(e.to_string()))?;
+                Ok(json!({
+                    "program": plan.program_name,
+                    "written_sfz": output_path,
+                    "note_count": plan.midi_notes.len(),
                 }))
             }
             Self::ConfigureClapHost {

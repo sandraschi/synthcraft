@@ -301,6 +301,13 @@ pub enum CliSub {
     InspectPocketDump { path: String },
     /// Build a sampling plan and SFZ template for a pocket 6-op program
     PocketSamplePlan { program: String },
+    /// Validate our own JSON pocket bank file
+    ValidatePocketBank { path: String },
+    /// Write an SFZ sampling template for a pocket 6-op program to a file
+    ExportPocketSfz {
+        program: String,
+        output_path: String,
+    },
     /// Manage the 3U CLAP Host module (scan, inspect, configure, status)
     #[command(subcommand)]
     ClapHost(ClapHostSub),
@@ -808,6 +815,14 @@ fn run_cli_subcommand(
         CliSub::PocketCcMap => Command::PocketCcMap,
         CliSub::InspectPocketDump { path } => Command::InspectPocketDump { path },
         CliSub::PocketSamplePlan { program } => Command::PocketSamplePlan { program },
+        CliSub::ValidatePocketBank { path } => Command::ValidatePocketBank { path },
+        CliSub::ExportPocketSfz {
+            program,
+            output_path,
+        } => Command::ExportPocketSfz {
+            program,
+            output_path,
+        },
         CliSub::ClapHost(sub) => match sub {
             ClapHostSub::Scan => {
                 let files: Vec<String> = synthcraft_clap_host::scan_clap_files(&[])
@@ -1275,6 +1290,19 @@ fn enforce_command(
         },
         Command::InspectPocketDump { path } => Command::InspectPocketDump {
             path: policy.check_read(&path)?.to_string_lossy().into_owned(),
+        },
+        Command::ValidatePocketBank { path } => Command::ValidatePocketBank {
+            path: policy.check_read(&path)?.to_string_lossy().into_owned(),
+        },
+        Command::ExportPocketSfz {
+            program,
+            output_path,
+        } => Command::ExportPocketSfz {
+            program,
+            output_path: policy
+                .check_write(&output_path)?
+                .to_string_lossy()
+                .into_owned(),
         },
         Command::LoadWavetable { spec } => {
             if synthcraft_core::Wavetable::builtin(&spec).is_some() {
@@ -1814,6 +1842,35 @@ pub fn handle_mcp_request(
                     enforce_command(Command::PocketSamplePlan { program }, policy)
                         .and_then(|c| c.dispatch(engine))
                 }
+                "validate_pocket_bank" => {
+                    let path = args
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    enforce_command(Command::ValidatePocketBank { path }, policy)
+                        .and_then(|c| c.dispatch(engine))
+                }
+                "export_pocket_sfz" => {
+                    let program = args
+                        .get("program")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let output_path = args
+                        .get("output_path")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    enforce_command(
+                        Command::ExportPocketSfz {
+                            program,
+                            output_path,
+                        },
+                        policy,
+                    )
+                    .and_then(|c| c.dispatch(engine))
+                }
                 "scan_clap_plugins" => {
                     let files: Vec<String> = synthcraft_clap_host::scan_clap_files(&[])
                         .into_iter()
@@ -2267,6 +2324,8 @@ fn mcp_tools_schema() -> Value {
         { "name": "pocket_cc_map", "description": "Show the generic pocket 6-op controller map (standard MIDI CC meanings, no vendor map).", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "inspect_pocket_dump", "description": "Catalog a standard MIDI SysEx dump file from a pocket 6-op unit (inside --automation-read-root). Reports message count, sizes, estimated voices, and heuristic names. Voice parameters are not decoded in v1.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
         { "name": "pocket_sample_plan", "description": "Build a sampling plan and SFZ template for a pocket 6-op program name (every minor third across 36..84).", "inputSchema": { "type": "object", "properties": { "program": { "type": "string" } }, "required": ["program"] } },
+        { "name": "validate_pocket_bank", "description": "Validate our own JSON pocket bank file (inside --automation-read-root). Slots must be below 128 with printable names.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
+        { "name": "export_pocket_sfz", "description": "Write an SFZ sampling template for a pocket 6-op program to a file (inside --automation-write-root).", "inputSchema": { "type": "object", "properties": { "program": { "type": "string" }, "output_path": { "type": "string" } }, "required": ["program", "output_path"] } },
         { "name": "scan_clap_plugins", "description": "Scan standard system CLAP directories for installed .clap plugins.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "inspect_clap_plugin", "description": "Inspect an external .clap plugin binary (inside --automation-read-root) and return its plugin descriptors and automatable parameters.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" }, "plugin_index": { "type": "integer" } }, "required": ["path"] } },
         { "name": "configure_clap_host", "description": "Configure the 3U CLAP Host rack module (plugin_path inside --automation-read-root, plugin_index, cv_param_id, mix 0..1, cv_depth -1..1).", "inputSchema": { "type": "object", "properties": { "plugin_path": { "type": "string" }, "plugin_index": { "type": "integer" }, "cv_param_id": { "type": "integer" }, "mix": { "type": "number" }, "cv_depth": { "type": "number" } } } },
@@ -2613,7 +2672,7 @@ mod tests {
             .as_array()
             .map(Vec::len)
             .unwrap_or(0);
-        assert_eq!(tools, 70);
+        assert_eq!(tools, 72);
         let _ = std::fs::remove_file(&db);
     }
 

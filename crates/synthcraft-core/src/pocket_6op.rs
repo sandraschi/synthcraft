@@ -243,6 +243,18 @@ pub struct PocketJsonBank {
     pub slots: Vec<PocketJsonSlot>,
 }
 
+/// Parse and validate our own JSON bank file bytes.
+pub fn parse_pocket_json_bank(bytes: &[u8]) -> Result<PocketJsonBank, SynthError> {
+    if bytes.len() > 65536 {
+        return Err(SynthError::Validation(
+            "pocket bank file exceeds 64 KiB".into(),
+        ));
+    }
+    let bank: PocketJsonBank =
+        serde_json::from_slice(bytes).map_err(|e| SynthError::Validation(e.to_string()))?;
+    validate_pocket_json_bank(&bank)?;
+    Ok(bank)
+}
 /// Validate our own JSON bank format (not a vendor format).
 /// Slots must be below 128, names printable 1..24 chars, tags limited.
 pub fn validate_pocket_json_bank(bank: &PocketJsonBank) -> Result<usize, SynthError> {
@@ -465,6 +477,18 @@ mod tests {
         assert!(tpl.contains("lokey"));
         assert!(tpl.contains("pitch_keycenter"));
         assert!(tpl.len() > plan.midi_notes.len() * 20);
+        Ok(())
+    }
+
+    #[test]
+    fn json_parse_round_trip_accepts_own_format() -> Result<(), String> {
+        let raw = br#"{"version":1,"slots":[{"slot":0,"name":"Warm Pad","tags":["pad"]}]}"#;
+        let bank = parse_pocket_json_bank(raw).map_err(|e| e.to_string())?;
+        assert_eq!(bank.slots.len(), 1);
+        assert_eq!(bank.slots[0].name, "Warm Pad");
+        assert!(parse_pocket_json_bank(b"not json").is_err());
+        let oversized = vec![0x20u8; 65537];
+        assert!(parse_pocket_json_bank(&oversized).is_err());
         Ok(())
     }
 }
