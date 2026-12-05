@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Voice-sum insert from storytold `craft-audio-dsp` (`d3eec80ea2925008f6ac10e5cd5f6206f7c96c00`): flat `parametric_eq` and an algorithmic room (mix 15, decay 1.4 s, pre-delay 12 ms) after mastering and before the DC blocker.
+
 ## [0.5.0] - 2026-11-25
 
 ### Added

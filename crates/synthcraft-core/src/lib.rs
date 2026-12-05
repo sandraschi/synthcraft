@@ -41,6 +41,7 @@ pub mod sampler;
 pub mod sandbox;
 pub mod scenes;
 pub mod smf_import;
+mod storytold;
 pub mod tuning;
 pub mod vcv_bridge;
 pub mod vocoder;
