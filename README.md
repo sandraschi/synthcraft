@@ -4,6 +4,8 @@
 
 ![The Genesis of SynthCraft](docs/assets/synthcraft_genesis_comic.jpg)
 
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/synthcraft/releases/download/v0.6.0/synthcraft-manual-v0.6.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/synthcraft/releases/download/v0.6.0/synthcraft-owners-manual-v0.6.0.pdf) with inline UI screenshots.
+>
 > **Interactive Browser Handbook**: Open [`docs/site/index.html`](docs/site/index.html) in any browser for a searchable studio guide covering all **15 workbenches**, **39 subpages**, **129 presets**, **hardware lineage**, and **famous tracks**.
 >
 > **Thinking of building something similar by hand?** [Read this and sob.](docs/BY_HAND_COST_ESTIMATE.md) *(36,500+ lines of pure Rust, 15 workbenches, CLAP + VCV Rack 2 + WASM + Cathedral Pipe Organ -- the exact 2024 3-engineer, 10--16 month bill.)*
@@ -43,7 +45,7 @@ Instead of cramming everything into one giant page, SynthCraft keeps focused, hu
 |---|---|
 | **All 15 Workbenches / 39 Subpages** | [`docs/WORKBENCH_ATLAS.md`](docs/WORKBENCH_ATLAS.md) -> [`docs/workbenches/01..15`](docs/workbenches/) |
 | **Interactive HTML Studio Handbook** | [`docs/site/index.html`](docs/site/index.html) |
-| **Print-Ready A5 Owner's Manual (DesignCraft)** | [`synthcraft-owners-manual-v0.6.0.pdf`](docs/booklet/synthcraft-owners-manual-v0.6.0.pdf) · [`.designcraft` source](docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft) |
+| **Owner's Manual (EPUB 3 + DesignCraft A5 PDF)** | [`synthcraft-manual-v0.6.0.epub`](docs/booklet/synthcraft-manual-v0.6.0.epub) · [`synthcraft-owners-manual-v0.6.0.pdf`](docs/booklet/synthcraft-owners-manual-v0.6.0.pdf) · [`.designcraft`](docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft) |
 | **Complete Feature Matrix & Crate Map** | [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) |
 | **Synth Provenance, History & Famous Tracks** | [`docs/SYNTH_LINEAGE.md`](docs/SYNTH_LINEAGE.md) |
 | **CLI & 72 MCP `2026-07-28` Tools** | [`docs/CLI_AND_MCP.md`](docs/CLI_AND_MCP.md) |
