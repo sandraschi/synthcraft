@@ -123,6 +123,23 @@ pub fn render_drag_drop_mod_bar(app: &mut SynthCraftApp, ui: &mut egui::Ui) {
                 }
             }
         });
+
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("Analog Calibration:");
+            changed |= ui
+                .add(
+                    egui::Slider::new(&mut after.vintage_slop.amount, 0.0..=1.0)
+                        .text("Vintage Slop"),
+                )
+                .changed();
+            changed |= ui
+                .add(
+                    egui::Slider::new(&mut after.vintage_slop.bass_comp, 0.0..=1.0)
+                        .text("ZDF Bass Comp"),
+                )
+                .changed();
+        });
     });
 
     if changed {

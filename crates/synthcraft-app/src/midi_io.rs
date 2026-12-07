@@ -3,7 +3,7 @@
 //! patch parameters are forwarded to the UI thread, which owns the patch.
 
 use crate::audio_io::AudioMsg;
-use midir::{Ignore, MidiInput, MidiInputConnection};
+use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
@@ -104,4 +104,53 @@ pub fn connect(
         _conn: conn,
         port_name,
     })
+}
+
+/// Active hardware/virtual MIDI output connection (e.g. Pocket 6-Op FM unit or GrandOrgue).
+pub struct MidiOutHandle {
+    conn: MidiOutputConnection,
+    pub port_name: String,
+}
+
+impl MidiOutHandle {
+    pub fn send_note_on(&mut self, channel: u8, note: u8, vel: u8) {
+        let ch = channel.saturating_sub(1).min(15);
+        let _ = self.conn.send(&[0x90 | ch, note & 0x7F, vel & 0x7F]);
+    }
+
+    pub fn send_note_off(&mut self, channel: u8, note: u8) {
+        let ch = channel.saturating_sub(1).min(15);
+        let _ = self.conn.send(&[0x80 | ch, note & 0x7F, 0]);
+    }
+
+    pub fn send_all_notes_off(&mut self, channel: u8) {
+        let ch = channel.saturating_sub(1).min(15);
+        let _ = self.conn.send(&[0xB0 | ch, 123, 0]);
+    }
+}
+
+pub fn list_output_ports() -> Vec<String> {
+    let Ok(output) = MidiOutput::new("synthcraft-out-list") else {
+        return Vec::new();
+    };
+    output
+        .ports()
+        .iter()
+        .filter_map(|p| output.port_name(p).ok())
+        .collect()
+}
+
+pub fn connect_output(name: &str) -> Result<MidiOutHandle, String> {
+    let output =
+        MidiOutput::new("synthcraft-out").map_err(|e| format!("MIDI output init failed: {e}"))?;
+    let ports = output.ports();
+    let port = ports
+        .iter()
+        .find(|p| output.port_name(p).map(|n| n == name).unwrap_or(false))
+        .ok_or_else(|| format!("MIDI output port '{name}' not found"))?;
+    let port_name = output.port_name(port).unwrap_or_else(|_| name.to_string());
+    let conn = output
+        .connect(port, "synthcraft-out")
+        .map_err(|e| format!("cannot open MIDI output port: {e}"))?;
+    Ok(MidiOutHandle { conn, port_name })
 }

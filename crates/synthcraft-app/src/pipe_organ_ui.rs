@@ -226,6 +226,53 @@ fn render_organ_midi_depot(app: &mut SynthCraftApp, ui: &mut egui::Ui) {
 
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
+            ui.strong("External MIDI Output (Pocket 6-Op FM / GrandOrgue):");
+            if ui.button("Scan MIDI Out").clicked() {
+                app.midi_out_ports = crate::midi_io::list_output_ports();
+                app.status_line = format!("Found {} MIDI output port(s)", app.midi_out_ports.len());
+            }
+            egui::ComboBox::from_label("MIDI Out Port")
+                .selected_text(if app.midi_out_selected.is_empty() {
+                    "(Disconnected)".to_string()
+                } else {
+                    app.midi_out_selected.clone()
+                })
+                .show_ui(ui, |ui| {
+                    for port in app.midi_out_ports.clone() {
+                        if ui
+                            .selectable_label(app.midi_out_selected == port, &port)
+                            .clicked()
+                        {
+                            match crate::midi_io::connect_output(&port) {
+                                Ok(h) => {
+                                    app.midi_out_selected = h.port_name.clone();
+                                    app.midi_out = Some(h);
+                                    app.status_line = format!("Connected MIDI Out: {port}");
+                                }
+                                Err(e) => {
+                                    app.status_line = format!("MIDI Out error: {e}");
+                                }
+                            }
+                        }
+                    }
+                });
+            if let Some(out) = app.midi_out.as_mut() {
+                if ui.button("Test Note C4").clicked() {
+                    out.send_note_on(app.midi_out_channel, 60, 100);
+                    out.send_note_off(app.midi_out_channel, 60);
+                    app.status_line = format!("Sent MIDI Out C4 on ch {}", app.midi_out_channel);
+                }
+                if ui.button("Panic (All Notes Off)").clicked() {
+                    out.send_all_notes_off(app.midi_out_channel);
+                }
+            }
+        });
+    });
+
+    ui.add_space(6.0);
+
+    ui.group(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("MIDI Depot Folder:");
             ui.add(
                 egui::TextEdit::singleline(&mut app.organ_midi_dir)

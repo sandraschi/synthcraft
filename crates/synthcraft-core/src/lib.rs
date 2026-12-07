@@ -46,6 +46,10 @@ pub mod vcv_bridge;
 pub mod vocoder;
 pub mod wavetable;
 
+pub use analog_simd::{
+    ddsp_velocity_harmonic_weights, zdf_bass_compensation_gain, Simd4StereoMixer,
+    VintageSlopParams, VoiceTolerance,
+};
 pub use arp::{ArpMode, ArpParams};
 pub use chord_mem::{ChordMemoryParams, ChordMode, ScaleLock};
 pub use clap_host::{ClapHostConfig, ClapParamInfo, ClapPluginInfo, ExternalClapProcessor};
@@ -256,6 +260,7 @@ impl SynthEngine {
                 scenes: SceneMorphBank::default(),
                 mastering: MasteringParams::default(),
                 pipe_organ: PipeOrganParams::default(),
+                vintage_slop: VintageSlopParams::default(),
                 steps: mk_steps(&[
                     45, 45, 57, 45, 48, 45, 55, 52, 45, 45, 60, 45, 50, 52, 55, 57,
                 ]),
@@ -310,6 +315,7 @@ impl SynthEngine {
                 scenes: SceneMorphBank::default(),
                 mastering: MasteringParams::default(),
                 pipe_organ: PipeOrganParams::default(),
+                vintage_slop: VintageSlopParams::default(),
                 steps: mk_steps(&[
                     41, 41, 41, 41, 44, 44, 44, 44, 39, 39, 39, 39, 36, 36, 39, 41,
                 ]),
@@ -364,6 +370,7 @@ impl SynthEngine {
                 scenes: SceneMorphBank::default(),
                 mastering: MasteringParams::default(),
                 pipe_organ: PipeOrganParams::default(),
+                vintage_slop: VintageSlopParams::default(),
                 steps: mk_steps(&[
                     51, 51, 58, 51, 54, 51, 61, 58, 51, 51, 58, 54, 51, 54, 58, 63,
                 ]),
@@ -418,6 +425,7 @@ impl SynthEngine {
                 scenes: SceneMorphBank::default(),
                 mastering: MasteringParams::default(),
                 pipe_organ: PipeOrganParams::default(),
+                vintage_slop: VintageSlopParams::default(),
                 steps: mk_steps(&[
                     64, 67, 71, 76, 74, 71, 67, 64, 66, 69, 71, 74, 71, 69, 66, 64,
                 ]),
@@ -472,6 +480,7 @@ impl SynthEngine {
                 scenes: SceneMorphBank::default(),
                 mastering: MasteringParams::default(),
                 pipe_organ: PipeOrganParams::default(),
+                vintage_slop: VintageSlopParams::default(),
                 steps: mk_steps(&[
                     57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
                 ]),
@@ -526,6 +535,7 @@ impl SynthEngine {
                 scenes: SceneMorphBank::default(),
                 mastering: MasteringParams::default(),
                 pipe_organ: PipeOrganParams::default(),
+                vintage_slop: VintageSlopParams::default(),
                 steps: mk_steps(&[
                     57, 57, 61, 61, 64, 64, 69, 69, 68, 68, 64, 64, 61, 61, 57, 57,
                 ]),
@@ -1701,6 +1711,7 @@ fn ambient_patches(mk_steps: &dyn Fn(&[u8]) -> Vec<SequencerStep>) -> Vec<SynthP
         scenes: SceneMorphBank::default(),
         mastering: MasteringParams::default(),
         pipe_organ: PipeOrganParams::default(),
+        vintage_slop: VintageSlopParams::default(),
         steps: mk_steps(&[
             57, 57, 57, 57, 57, 57, 57, 57, 64, 64, 64, 64, 64, 64, 64, 64,
         ])

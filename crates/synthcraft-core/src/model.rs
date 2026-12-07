@@ -220,6 +220,8 @@ pub struct SynthPatch {
     pub mastering: crate::mastering::MasteringParams,
     #[serde(default)]
     pub pipe_organ: crate::pipe_organ::PipeOrganParams,
+    #[serde(default)]
+    pub vintage_slop: crate::analog_simd::VintageSlopParams,
     pub steps: Vec<SequencerStep>,
 }
 

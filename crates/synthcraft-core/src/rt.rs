@@ -65,6 +65,7 @@ struct Voice {
     mpe_timbre: f32,
     mpe_pressure: f32,
     poly_cutoff_mod: f32,
+    tolerance: crate::analog_simd::VoiceTolerance,
 }
 
 impl Voice {
@@ -98,6 +99,7 @@ impl Voice {
             mpe_timbre: 0.0,
             mpe_pressure: 0.0,
             poly_cutoff_mod: 0.0,
+            tolerance: crate::analog_simd::VoiceTolerance::for_voice(i),
         }
     }
 }
@@ -814,7 +816,8 @@ impl SynthRt {
                 } else {
                     1.0
                 };
-                let f = v.freq * self.bend_ratio * mpe_ratio;
+                let (slop_pitch, slop_cut) = v.tolerance.tick(p.vintage_slop.amount, sr);
+                let f = v.freq * self.bend_ratio * mpe_ratio * slop_pitch;
                 let env = v
                     .env
                     .tick(p.attack_ms, p.decay_ms, p.sustain_level, p.release_ms, sr);
@@ -961,11 +964,13 @@ impl SynthRt {
                     + sh_cv * 1.6 * r.sh_to_cutoff
                     + d_cut * 1.5
                     + mo.cutoff_oct;
-                let cutoff = self.cutoff_s * 2.0_f32.powf(octaves);
+                let cutoff = self.cutoff_s * 2.0_f32.powf(octaves) * slop_cut;
                 let q = (self.q_s + mo.resonance_q).clamp(0.5, 12.0);
-                let filtered = v
-                    .filter
-                    .process(raw * drive_in, cutoff, sr, q, p.filter_mode);
+                let bass_comp =
+                    crate::analog_simd::zdf_bass_compensation_gain(q, p.vintage_slop.bass_comp);
+                let filtered =
+                    v.filter
+                        .process(raw * drive_in * bass_comp, cutoff, sr, q, p.filter_mode);
                 let vca_in = filtered * r.vcf_to_vca + raw * r.direct_to_vca;
                 let x = (vca_in * drive_out).tanh() * env * r.adsr_to_vca * v.vel * acc;
                 let pan = (v.pan * spread + layer_pan + mo.pan).clamp(-1.0, 1.0);

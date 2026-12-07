@@ -11,6 +11,8 @@ pub const PATCH_PARAMS: &[(&str, f32, f32)] = &[
     ("drive_saturation", 0.0, 3.0),
     ("m1_layer_mix", 0.0, 1.0),
     ("extreme_morph", 0.0, 1.0),
+    ("vintage_slop", 0.0, 1.0),
+    ("bass_comp", 0.0, 1.0),
 ];
 
 /// Set one scalar parameter (or `stepN.velocity` / `stepN.gate_pct`). Returns the stored value.
@@ -58,6 +60,8 @@ pub fn set_patch_param(patch: &mut SynthPatch, param: &str, value: f32) -> Resul
         "master_gain" => patch.master_gain = v,
         "drive_saturation" => patch.drive_saturation = v,
         "m1_layer_mix" => patch.m1_layer_mix = v,
+        "vintage_slop" => patch.vintage_slop.amount = v,
+        "bass_comp" => patch.vintage_slop.bass_comp = v,
         _ => patch.extreme_morph = v,
     }
     Ok(v)
@@ -145,6 +149,12 @@ impl SynthPatch {
             ("pulse_width", a.pulse_width, b.pulse_width),
             ("master_gain", a.master_gain, b.master_gain),
             ("drive_saturation", a.drive_saturation, b.drive_saturation),
+            ("vintage_slop", a.vintage_slop.amount, b.vintage_slop.amount),
+            (
+                "bass_comp",
+                a.vintage_slop.bass_comp,
+                b.vintage_slop.bass_comp,
+            ),
         ] {
             if changed(x, y) {
                 out.push(Command::SetPatchParam {

@@ -23,8 +23,8 @@ pub struct VintageSlopParams {
 impl Default for VintageSlopParams {
     fn default() -> Self {
         Self {
-            amount: 0.25,
-            bass_comp: 0.45,
+            amount: 0.0,
+            bass_comp: 0.0,
         }
     }
 }
