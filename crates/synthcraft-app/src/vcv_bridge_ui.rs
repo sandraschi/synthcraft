@@ -162,8 +162,7 @@ pub fn render_vcv_bridge_panel(ui: &mut egui::Ui) {
                             for p in params.iter().take(4) {
                                 let pid = p.get("id").and_then(Value::as_i64).unwrap_or(0);
                                 let pname = p.get("name").and_then(Value::as_str).unwrap_or("P");
-                                let mut val =
-                                    p.get("value").and_then(Value::as_f64).unwrap_or(0.0);
+                                let mut val = p.get("value").and_then(Value::as_f64).unwrap_or(0.0);
                                 let min = p.get("min").and_then(Value::as_f64).unwrap_or(0.0);
                                 let max = p.get("max").and_then(Value::as_f64).unwrap_or(1.0);
                                 let slider = egui::Slider::new(&mut val, min..=max).text(pname);
