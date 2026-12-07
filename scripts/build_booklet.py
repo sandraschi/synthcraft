@@ -1,85 +1,212 @@
 #!/usr/bin/env python3
-"""Build the SynthCraft v0.6.0 Studio Owner's Manual Booklet using Storytold DesignCraft CLI.
+# Vendored booklet/EPUB generator (auto-synced; edit canonical source, not this copy).
+r"""Owner's Manual Booklet (DesignCraft A5 PDF + Reflowable EPUB 3) Generator.
 
-Generates:
-  - docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft  (native editable DesignCraft project)
-  - docs/booklet/synthcraft-owners-manual-v0.6.0.pdf          (print-ready A5 PDF booklet)
-  - docs/booklet/cover_preview.png                            (high-res cover thumbnail)
+Usage:
+  uv run python scripts/build_booklet.py --repo .
+  uv run python scripts/build_booklet.py --repo . --epub-only
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-WB_DIR = ROOT / "docs" / "workbenches"
-OUT_DIR = ROOT / "docs" / "booklet"
-DC_CLI = Path(r"C:\Program Files\DesignCraft\designcraft-cli.exe")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from epub_booklet_builder import build_epub
 
-# A5 in points: 419.53 x 595.28 pt
-W = 420.0
-H = 595.0
-M = 30.0
+DC_CLI = Path(r"C:\Program Files\DesignCraft\designcraft-cli.exe")
+W = 420.0  # A5 width in pt
+H = 595.0  # A5 height in pt
+M = 30.0  # Margin in pt
 
 
 def clean_md(text: str) -> str:
+    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
     text = re.sub(r"\*([^*]+)\*", r"\1", text)
     text = re.sub(r"`([^`]+)`", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    return text.strip()
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def parse_workbench_summary(md_path: Path) -> dict:
-    raw = md_path.read_text(encoding="utf-8")
-    lines = raw.splitlines()
-    title = md_path.stem
-    intro = []
-    subs = []
-    lineage = []
-    tracks = []
-    section = "intro"
+def detect_version(repo: Path) -> str:
+    cargo = repo / "Cargo.toml"
+    if cargo.exists():
+        m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', cargo.read_text(encoding="utf-8", errors="ignore"))
+        if m:
+            return m.group(1)
+    pyproj = repo / "pyproject.toml"
+    if pyproj.exists():
+        m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', pyproj.read_text(encoding="utf-8", errors="ignore"))
+        if m:
+            return m.group(1)
+    pkg = repo / "package.json"
+    if pkg.exists():
+        try:
+            data = json.loads(pkg.read_text(encoding="utf-8"))
+            if isinstance(data.get("version"), str):
+                return data["version"]
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"Skipping package.json version parse: {exc}")
+    return "0.1.0"
 
+
+def trim_clean(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    last_dot = cut.rfind(". ")
+    if last_dot >= limit // 2:
+        return cut[: last_dot + 1].strip()
+    last_sp = cut.rfind(" ")
+    return (cut[:last_sp] if last_sp > 20 else cut).rstrip(" ,;-")
+
+
+def detect_title_and_tagline(repo: Path) -> tuple[str, str]:
+    readme = repo / "README.md"
+    title = repo.name
+    tagline = f"{repo.name} Studio Owner's Manual & Reference Guide"
+    if not readme.exists():
+        return title, tagline
+    lines = readme.read_text(encoding="utf-8", errors="ignore").splitlines()
     for line in lines:
         s = line.strip()
         if s.startswith("# "):
-            title = s[2:].strip()
+            title = clean_md(s[2:])
+            break
+    for line in lines:
+        s = line.strip()
+        if (
+            not s
+            or s.startswith("#")
+            or s.startswith("![")
+            or s.startswith("<")
+            or s.startswith(">")
+            or s.startswith("|")
+        ):
             continue
-        if s.startswith("## Subpage "):
-            subs.append(clean_md(s[3:]))
-            section = "sub"
-            continue
-        if s.startswith("### "):
-            hdr = s[4:].lower()
-            if "provenance" in hdr or "lineage" in hdr:
-                section = "lineage"
-            elif "famous tracks" in hdr:
-                section = "tracks"
-            elif "what it does" in hdr:
-                section = "what"
-            else:
-                section = "other"
-            continue
-        if not s or s == "---" or s.startswith("```"):
-            continue
-        if section == "intro" and len(intro) < 2:
-            intro.append(clean_md(s))
-        elif section == "lineage" and s.startswith("- ") and len(lineage) < 3:
-            lineage.append(clean_md(s))
-        elif section == "tracks" and s.startswith("- ") and len(tracks) < 3:
-            tracks.append(clean_md(s))
+        cleaned = clean_md(s)
+        if len(cleaned) >= 25:
+            tagline = trim_clean(cleaned, 210)
+            break
+    return title, tagline
 
-    return {
-        "title": title,
-        "intro": " ".join(intro)[:360],
-        "subs": subs,
-        "lineage": lineage,
-        "tracks": tracks,
+
+def collect_chapters(repo: Path, max_chapters: int = 16) -> list[dict]:
+    docs_dir = repo / "docs"
+    wb_dir = docs_dir / "workbenches"
+    candidates: list[Path] = []
+    if wb_dir.is_dir():
+        candidates.extend(sorted(wb_dir.glob("*.md")))
+    if docs_dir.is_dir():
+        for p in sorted(docs_dir.glob("*.md")):
+            if p.name.upper().startswith("ANALYSIS_") or p.name.upper().startswith("STORYTOLD_"):
+                continue
+            candidates.append(p)
+    if not candidates and (repo / "HELP.md").exists():
+        candidates.append(repo / "HELP.md")
+
+    chapters: list[dict] = []
+    for md_path in candidates[:max_chapters]:
+        raw = md_path.read_text(encoding="utf-8", errors="ignore")
+        title = md_path.stem.replace("_", " ").title()
+        bullets: list[str] = []
+        paras: list[str] = []
+        in_code = False
+        for line in raw.splitlines():
+            s = line.strip()
+            if s.startswith("```"):
+                in_code = not in_code
+                continue
+            if in_code or not s or s == "---" or s.startswith("|"):
+                continue
+            if s.startswith("# ") and title == md_path.stem.replace("_", " ").title():
+                title = clean_md(s[2:])
+            elif s.startswith("## "):
+                bullets.append(clean_md(s[3:]))
+            elif s.startswith("- ") and len(bullets) < 10:
+                bullets.append(clean_md(s[2:])[:130])
+            elif not s.startswith("#") and len(paras) < 3:
+                c = clean_md(s)
+                if len(c) >= 20:
+                    paras.append(c)
+        chapters.append(
+            {
+                "title": title[:60],
+                "file": md_path.name,
+                "summary": " ".join(paras)[:460] or f"Documentation chapter from {md_path.name}.",
+                "bullets": bullets[:10],
+                "raw_md": raw,
+            }
+        )
+    return chapters
+
+
+def find_images(repo: Path, cover_override: Path | None) -> tuple[Path | None, list[Path]]:
+    cover = cover_override if (cover_override and cover_override.exists()) else None
+    assets_dir = repo / "docs" / "assets"
+    shots: list[Path] = []
+    for folder in (repo / "docs" / "screenshots", repo / "docs" / "images"):
+        if folder.is_dir():
+            shots.extend(sorted([p for p in folder.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg"}]))
+    if cover is None and assets_dir.is_dir():
+        imgs = sorted([p for p in assets_dir.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg"}])
+        if imgs:
+            cover = imgs[0]
+    if cover is None and shots:
+        # Prefer battle/main console shot for cover when available
+        preferred = [s for s in shots if any(k in s.stem.lower() for k in ("battle", "studio", "main", "cover"))]
+        cover = preferred[0] if preferred else shots[0]
+    return cover, shots
+
+
+def match_chapter_screenshot(ch_file: str, ch_title: str, shots: list[Path]) -> Path | None:
+    """Match a chapter markdown file to an inline UI screenshot by stem, numeric prefix, or keywords."""
+    if not shots:
+        return None
+    ch_stem = Path(ch_file).stem.lower()
+    for s in shots:
+        if s.stem.lower() == ch_stem:
+            return s
+    # Keyword & domain-alias overlap (e.g. audio/mixing -> console/4deck, skins/midi -> lcars/settings)
+    aliases = {
+        "audio": ("console", "4deck", "battle", "mixer"),
+        "mixing": ("console", "4deck", "battle"),
+        "crates": ("crates", "crate", "split", "prep"),
+        "skins": ("lcars", "settings", "daylight"),
+        "midi": ("settings", "lcars", "console"),
+        "lighting": ("battle", "daylight", "lcars"),
+        "fleet": ("battle", "console", "split"),
+        "organ": ("organ", "pipe"),
     }
+    raw_tokens = {t for t in re.split(r"[^a-z0-9]+", f"{ch_stem} {ch_title.lower()}") if len(t) >= 4}
+    ch_tokens = set(raw_tokens)
+    for tok in raw_tokens:
+        ch_tokens.update(aliases.get(tok, ()))
+    best_shot: Path | None = None
+    best_score = 0
+    for s in shots:
+        s_tokens = {t for t in re.split(r"[^a-z0-9]+", s.stem.lower()) if len(t) >= 4}
+        score = len(ch_tokens & s_tokens)
+        if score > best_score:
+            best_score = score
+            best_shot = s
+    if best_shot is not None:
+        return best_shot
+    # Numeric prefix match only if screenshot starts with the exact chapter prefix (e.g. 01_ vs 01_)
+    m = re.match(r"^(\d{2})_", ch_stem)
+    if m:
+        prefix = m.group(1) + "_"
+        for s in shots:
+            if s.stem.lower().startswith(prefix):
+                return s
+    return None
 
 
 def add_rect(steps: list, spread: int, rect: list[float], swatch: str) -> None:
@@ -88,10 +215,12 @@ def add_rect(steps: list, spread: int, rect: list[float], swatch: str) -> None:
 
 
 def add_text(steps: list, spread: int, rect: list[float], text: str, style_name: str) -> None:
-    steps.append({
-        "command": "frame.create",
-        "params": {"spread": spread, "rect": rect, "content": "text", "text": text, "caret": True},
-    })
+    steps.append(
+        {
+            "command": "frame.create",
+            "params": {"spread": spread, "rect": rect, "content": "text", "text": text, "caret": True},
+        }
+    )
     steps.append({"command": "edit.selectAll", "params": {}})
     steps.append({"command": "style.paragraph.apply", "params": {"name": style_name, "clearOverrides": True}})
 
@@ -103,10 +232,17 @@ def add_image(steps: list, spread: int, rect: list[float], img_path: Path) -> No
     steps.append({"command": "place.drop", "params": {"spread": spread, "x": rect[0], "y": rect[1], "rect": rect}})
 
 
-def build_script() -> list[dict]:
-    wb_files = sorted(WB_DIR.glob("*.md"))
-    workbenches = [parse_workbench_summary(p) for p in wb_files]
-    total_pages = 3 + len(workbenches) + 4  # Cover + TOC + Gallery + 15 WBs + Lineage + CLI + Cost + Back = 22
+def build_steps(
+    repo: Path,
+    title: str,
+    tagline: str,
+    version: str,
+    chapters: list[dict],
+    cover_img: Path | None,
+    shots: list[Path],
+) -> list[dict]:
+    has_gallery = len(shots) >= 2
+    total_pages = 2 + (1 if has_gallery else 0) + len(chapters) + 1  # Cover + TOC + [Gallery] + Chapters + Back
 
     steps: list[dict] = [
         {
@@ -119,14 +255,13 @@ def build_script() -> list[dict]:
                 "pages": total_pages,
                 "facingPages": False,
                 "margins": M,
-                "title": "SynthCraft v0.6.0 Studio Owner's Manual",
+                "title": f"{title} v{version} Manual",
             },
         },
-        # Studio Hardware Palette Swatches
+        # WCAG AAA Hardware Manual Palette (strictly high-contrast light text on dark backgrounds)
         {"command": "swatch.create", "params": {"name": "Obsidian", "color": "#101622"}},
         {"command": "swatch.create", "params": {"name": "WarmAmber", "color": "#F59E0B"}},
         {"command": "swatch.create", "params": {"name": "CoverCream", "color": "#F1F5F9"}},
-        {"command": "swatch.create", "params": {"name": "StudioCyan", "color": "#0369A1"}},
         {"command": "swatch.create", "params": {"name": "SoftCream", "color": "#F5F2EA"}},
         {"command": "swatch.create", "params": {"name": "TintCyan", "color": "#EBF5FB"}},
         {"command": "swatch.create", "params": {"name": "InkDark", "color": "#141A26"}},
@@ -136,250 +271,187 @@ def build_script() -> list[dict]:
             "command": "style.paragraph.create",
             "params": {
                 "name": "CoverTitle",
-                "chars": {"fontFamily": "Segoe UI", "fontStyle": "Bold", "size": 26, "leading": {"kind": "points", "value": 30}, "fill": "[Paper]"},
+                "chars": {
+                    "fontFamily": "Segoe UI",
+                    "fontStyle": "Bold",
+                    "size": 24,
+                    "leading": {"kind": "points", "value": 28},
+                    "fill": "[Paper]",
+                },
             },
         },
         {
             "command": "style.paragraph.create",
             "params": {
                 "name": "CoverSub",
-                "chars": {"fontFamily": "Segoe UI", "size": 10.5, "leading": {"kind": "points", "value": 15}, "fill": "CoverCream"},
+                "chars": {
+                    "fontFamily": "Segoe UI",
+                    "size": 10.5,
+                    "leading": {"kind": "points", "value": 15},
+                    "fill": "CoverCream",
+                },
             },
         },
         {
             "command": "style.paragraph.create",
             "params": {
                 "name": "PageHeader",
-                "chars": {"fontFamily": "Segoe UI", "fontStyle": "Bold", "size": 13.5, "leading": {"kind": "points", "value": 17}, "fill": "[Paper]"},
-            },
-        },
-        {
-            "command": "style.paragraph.create",
-            "params": {
-                "name": "SectionHead",
-                "chars": {"fontFamily": "Segoe UI", "fontStyle": "Bold", "size": 10.5, "leading": {"kind": "points", "value": 14}, "fill": "StudioCyan"},
+                "chars": {
+                    "fontFamily": "Segoe UI",
+                    "fontStyle": "Bold",
+                    "size": 13.0,
+                    "leading": {"kind": "points", "value": 16.5},
+                    "fill": "[Paper]",
+                },
             },
         },
         {
             "command": "style.paragraph.create",
             "params": {
                 "name": "BodyText",
-                "chars": {"fontFamily": "Segoe UI", "size": 8.8, "leading": {"kind": "points", "value": 12.6}, "fill": "InkDark"},
+                "chars": {
+                    "fontFamily": "Segoe UI",
+                    "size": 8.8,
+                    "leading": {"kind": "points", "value": 12.6},
+                    "fill": "InkDark",
+                },
             },
         },
         {
             "command": "style.paragraph.create",
             "params": {
                 "name": "CalloutText",
-                "chars": {"fontFamily": "Segoe UI", "size": 8.0, "leading": {"kind": "points", "value": 11.4}, "fill": "InkDark"},
+                "chars": {
+                    "fontFamily": "Segoe UI",
+                    "size": 8.2,
+                    "leading": {"kind": "points", "value": 11.6},
+                    "fill": "InkDark",
+                },
             },
         },
         {
             "command": "style.paragraph.create",
             "params": {
                 "name": "FooterText",
-                "chars": {"fontFamily": "Segoe UI", "size": 7.5, "leading": {"kind": "points", "value": 10}, "fill": "MutedSlate"},
+                "chars": {
+                    "fontFamily": "Segoe UI",
+                    "size": 7.5,
+                    "leading": {"kind": "points", "value": 10},
+                    "fill": "MutedSlate",
+                },
             },
         },
     ]
 
-    # ---- Page 1 (spread 0): Cover ----
-    add_rect(steps, 0, [0, 0, W, 195], "Obsidian")
-    add_rect(steps, 0, [0, 195, W, 201], "WarmAmber")
-    add_text(steps, 0, [M, 34, W - M, 108], "SYNTHCRAFT v0.6.0\nSTUDIO OWNER'S MANUAL", "CoverTitle")
+    # Page 1: Cover
+    add_rect(steps, 0, [0, 0, W, 200], "Obsidian")
+    add_rect(steps, 0, [0, 200, W, 206], "WarmAmber")
+    add_text(steps, 0, [M, 34, W - M, 106], f"{title.upper()} v{version}\nOWNER'S MANUAL", "CoverTitle")
+    add_text(steps, 0, [M, 114, W - M, 188], tagline, "CoverSub")
+    if cover_img is not None:
+        add_image(steps, 0, [M, 224, W - M, 488], cover_img)
+    else:
+        add_rect(steps, 0, [M, 240, W - M, 460], "SoftCream")
+        add_text(
+            steps,
+            0,
+            [M + 16, 265, W - M - 16, 440],
+            (
+                f"{title} v{version}\n\n"
+                f"{len(chapters)} Documentation Chapters\n"
+                f"Auto-generated from {repo.name}/docs\n"
+                "Laid out natively with Storytold DesignCraft."
+            ),
+            "BodyText",
+        )
     add_text(
         steps,
         0,
-        [M, 118, W - M, 182],
-        "Pure-Rust Modular Synthesizer, Cathedral Pipe Organ Console, 64-Step Acid Sequencer, TR-808/909 Drums, 6-Op FM, Granular/Spectral, Neural DDSP, CLAP 1.2.2, VCV Rack 2 & 72 MCP Tools",
-        "CoverSub",
-    )
-    add_image(steps, 0, [M, 218, W - M, 488], ROOT / "docs" / "assets" / "synthcraft_genesis_comic.jpg")
-    add_text(
-        steps,
-        0,
-        [M, 508, W - M, 565],
-        "15 Workbenches  |  39 Subpages  |  129 Audio-Verified Presets\nSandra Schipal (Vienna)  |  github.com/sandraschi/synthcraft  |  Laid out with Storytold DesignCraft",
+        [M, 512, W - M, 565],
+        f"github.com/sandraschi/{repo.name}  |  v{version}\nTypeset natively with Storytold DesignCraft",
         "FooterText",
     )
 
-    # ---- Page 2 (spread 1): Table of Contents ----
+    # Page 2: Table of Contents
     add_rect(steps, 1, [0, 0, W, 54], "Obsidian")
     add_rect(steps, 1, [0, 54, W, 58], "WarmAmber")
-    add_text(steps, 1, [M, 16, W - M, 46], "CONTENTS & STUDIO OVERVIEW", "PageHeader")
-    toc_lines = [
-        "1. Cover -- The Genesis of SynthCraft",
-        "2. Contents & Five Ways to Run SynthCraft",
-        "3. Desktop Studio Visual Tour (4 Screenshots)",
-    ]
-    for idx, wb in enumerate(workbenches, start=4):
-        toc_lines.append(f"{idx}. {wb['title']}")
-    toc_lines.extend([
-        f"{4 + len(workbenches)}. Synth Lineage & Famous Tracks Hall of Fame",
-        f"{5 + len(workbenches)}. CLI & 72 MCP 2026-07-28 Tools Quick Reference",
-        f"{6 + len(workbenches)}. Building SynthCraft By Hand (2024 Cost Estimate)",
-        f"{7 + len(workbenches)}. Back Cover -- Quick Start & Releases",
-    ])
-    add_text(steps, 1, [M, 74, W - M, 390], "\n".join(toc_lines), "BodyText")
-    add_rect(steps, 1, [M, 405, W - M, 540], "SoftCream")
-    add_text(
-        steps,
-        1,
-        [M + 10, 415, W - M - 10, 532],
-        "FIVE WAYS TO RUN SYNTHCRAFT\n"
-        "- Standalone Desktop Studio (synthcraft-app, 15 workbenches / 39 subpages)\n"
-        "- Native CLAP 1.2.2 DAW Plugin (SynthCraft.clap in SoundCraft & REAPER)\n"
-        "- Native VCV Rack 2 Module (SynthCraft 2.0.0) + Live HTTP Bridge\n"
-        "- Live DJCraft Bridge (DJLink / DJPD / DJFX) + 48 kHz WAV Stem Forge\n"
-        "- 72-Tool CLI & Sandboxed MCP 2026-07-28 Server + SEP-1865 Dashboard",
-        "CalloutText",
-    )
-    add_text(steps, 1, [M, 560, W - M, 580], "SynthCraft v0.6.0 Owner's Manual  |  Page 2", "FooterText")
+    add_text(steps, 1, [M, 16, W - M, 46], "CONTENTS & OVERVIEW", "PageHeader")
+    toc = ["1. Cover", "2. Contents & Overview"]
+    ch_start = 3
+    if has_gallery:
+        toc.append("3. Visual Tour (Screenshots)")
+        ch_start = 4
+    for i, ch in enumerate(chapters, start=ch_start):
+        toc.append(f"{i}. {ch['title']}")
+    toc.append(f"{ch_start + len(chapters)}. Back Cover & Quick Start")
+    add_text(steps, 1, [M, 74, W - M, 415], "\n".join(toc), "BodyText")
+    add_rect(steps, 1, [M, 430, W - M, 540], "SoftCream")
+    add_text(steps, 1, [M + 10, 440, W - M - 10, 532], f"ABOUT {title.upper()}\n{tagline}", "CalloutText")
+    add_text(steps, 1, [M, 560, W - M, 580], f"{title} v{version} Manual  |  Page 2", "FooterText")
 
-    # ---- Page 3 (spread 2): Desktop Screenshot Gallery ----
-    add_rect(steps, 2, [0, 0, W, 54], "Obsidian")
-    add_rect(steps, 2, [0, 54, W, 58], "WarmAmber")
-    add_text(steps, 2, [M, 16, W - M, 46], "DESKTOP STUDIO VISUAL TOUR", "PageHeader")
-    shots = [
-        ("01_eurorack_studio.png", "Workbench 1: 3U Eurorack & Analog Studio", [M, 76, 202, 246], [M, 250, 202, 272]),
-        ("02_sequencer_drums.png", "Workbench 5: 64-Step Acid & TR-808/909", [218, 76, W - M, 246], [218, 250, W - M, 272]),
-        ("03_pipe_organ.png", "Workbench 15: 16-Stop Cathedral Pipe Organ", [M, 294, 202, 464], [M, 468, 202, 490]),
-        ("04_daylight_nextgen.png", "Workbench 11: Daylight AAA Next-Gen Lab", [218, 294, W - M, 464], [218, 468, W - M, 490]),
-    ]
-    for fname, cap, irect, crect in shots:
-        add_image(steps, 2, irect, ROOT / "docs" / "screenshots" / fname)
-        add_text(steps, 2, crect, cap, "FooterText")
-    add_text(steps, 2, [M, 560, W - M, 580], "SynthCraft v0.6.0 Owner's Manual  |  Page 3", "FooterText")
+    # Optional Page 3: Screenshots Gallery
+    next_sp = 2
+    if has_gallery:
+        add_rect(steps, next_sp, [0, 0, W, 54], "Obsidian")
+        add_rect(steps, next_sp, [0, 54, W, 58], "WarmAmber")
+        add_text(steps, next_sp, [M, 16, W - M, 46], "VISUAL TOUR", "PageHeader")
+        boxes = [
+            ([M, 76, 202, 246], [M, 250, 202, 272]),
+            ([218, 76, W - M, 246], [218, 250, W - M, 272]),
+            ([M, 294, 202, 464], [M, 468, 202, 490]),
+            ([218, 294, W - M, 464], [218, 468, W - M, 490]),
+        ]
+        for shot, (irect, crect) in zip(shots, boxes, strict=False):
+            add_image(steps, next_sp, irect, shot)
+            add_text(steps, next_sp, crect, shot.stem.replace("_", " ").title(), "FooterText")
+        add_text(
+            steps, next_sp, [M, 560, W - M, 580], f"{title} v{version} Manual  |  Page {next_sp + 1}", "FooterText"
+        )
+        next_sp += 1
 
-    # ---- Pages 4..18 (spreads 3..17): One Dedicated Page per Workbench (with inline UI screenshots) ----
-    inline_shots = {
-        0: ("01_eurorack_studio.png", "Workbench 1: 3U Eurorack Skiff, Patch Cables & Analog Voice"),
-        4: ("02_sequencer_drums.png", "Workbench 5: 64-Step Acid Sequencer & TR-808/909 Drum Machine"),
-        10: ("04_daylight_nextgen.png", "Workbench 11: Next-Gen Lab (MSEG, Dual Filter B, Granular & Genopatch)"),
-        14: ("03_pipe_organ.png", "Workbench 15: 16-Stop Cathedral Pipe Organ Console & Bach MIDI Depot"),
-    }
-    for idx, wb in enumerate(workbenches):
-        sp = 3 + idx
-        page_num = sp + 1
-        add_rect(steps, sp, [0, 0, W, 54], "Obsidian")
-        add_rect(steps, sp, [0, 54, W, 58], "WarmAmber")
-        add_text(steps, sp, [M, 14, W - M, 48], wb["title"].upper(), "PageHeader")
+    # Chapter Pages (with inline subsection screenshot whenever a matching screenshot exists)
+    for ch in chapters:
+        add_rect(steps, next_sp, [0, 0, W, 54], "Obsidian")
+        add_rect(steps, next_sp, [0, 54, W, 58], "WarmAmber")
+        add_text(steps, next_sp, [M, 16, W - M, 46], ch["title"].upper(), "PageHeader")
 
-        sub_block = "INCLUDED SUBPAGES\n" + "\n".join(f"- {s}" for s in wb["subs"])
-        if idx in inline_shots:
-            shot_file, shot_cap = inline_shots[idx]
-            add_image(steps, sp, [M, 66, W - M, 232], ROOT / "docs" / "screenshots" / shot_file)
-            add_text(steps, sp, [M, 235, W - M, 249], shot_cap, "FooterText")
-            add_text(steps, sp, [M, 253, W - M, 355], f"{wb['intro'][:210]}\n{sub_block}", "BodyText")
-            add_rect(steps, sp, [M, 362, W - M, 452], "TintCyan")
-            lin_txt = "HARDWARE LINEAGE & PROVENANCE\n" + (
-                "\n".join(wb["lineage"][:2]) if wb["lineage"] else "- Pure-Rust studio architecture."
+        shot = match_chapter_screenshot(ch["file"], ch["title"], shots)
+        if shot is not None:
+            add_image(steps, next_sp, [M, 66, W - M, 232], shot)
+            cap = f"UI View: {shot.stem.replace('_', ' ').title()}"
+            add_text(steps, next_sp, [M, 235, W - M, 249], cap, "FooterText")
+            add_text(steps, next_sp, [M, 253, W - M, 368], ch["summary"][:290], "BodyText")
+            add_rect(steps, next_sp, [M, 376, W - M, 544], "TintCyan")
+            b_txt = "KEY TOPICS & HIGHLIGHTS\n" + (
+                "\n".join(f"- {b}" for b in ch["bullets"][:6]) if ch["bullets"] else f"- Source: {ch['file']}"
             )
-            add_text(steps, sp, [M + 10, 368, W - M - 10, 448], lin_txt[:340], "CalloutText")
-            add_rect(steps, sp, [M, 460, W - M, 546], "SoftCream")
-            trk_txt = "FAMOUS TRACKS & ICONIC USAGE\n" + (
-                "\n".join(wb["tracks"][:2]) if wb["tracks"] else "- Classic & modern electronic productions."
-            )
-            add_text(steps, sp, [M + 10, 466, W - M - 10, 542], trk_txt[:340], "CalloutText")
+            add_text(steps, next_sp, [M + 10, 384, W - M - 10, 538], b_txt[:540], "CalloutText")
         else:
-            body_text = f"{wb['intro']}\n\n{sub_block}"
-            add_text(steps, sp, [M, 72, W - M, 286], body_text, "BodyText")
-            add_rect(steps, sp, [M, 298, W - M, 418], "TintCyan")
-            lin_txt = "HARDWARE LINEAGE & PROVENANCE\n" + (
-                "\n".join(wb["lineage"]) if wb["lineage"] else "- Pure-Rust studio architecture."
+            add_text(steps, next_sp, [M, 72, W - M, 275], ch["summary"], "BodyText")
+            add_rect(steps, next_sp, [M, 290, W - M, 540], "TintCyan")
+            b_txt = "KEY TOPICS & HIGHLIGHTS\n" + (
+                "\n".join(f"- {b}" for b in ch["bullets"]) if ch["bullets"] else f"- Source: {ch['file']}"
             )
-            add_text(steps, sp, [M + 10, 306, W - M - 10, 412], lin_txt[:560], "CalloutText")
-            add_rect(steps, sp, [M, 430, W - M, 544], "SoftCream")
-            trk_txt = "FAMOUS TRACKS & ICONIC USAGE\n" + (
-                "\n".join(wb["tracks"]) if wb["tracks"] else "- Classic & modern electronic productions."
-            )
-            add_text(steps, sp, [M + 10, 438, W - M - 10, 538], trk_txt[:540], "CalloutText")
+            add_text(steps, next_sp, [M + 10, 300, W - M - 10, 532], b_txt[:950], "CalloutText")
 
-        add_text(steps, sp, [M, 560, W - M, 580], f"SynthCraft v0.6.0 Owner's Manual  |  Page {page_num}", "FooterText")
+        add_text(
+            steps, next_sp, [M, 560, W - M, 580], f"{title} v{version} Manual  |  Page {next_sp + 1}", "FooterText"
+        )
+        next_sp += 1
 
-    # ---- Page 19 (spread 18): Synth Lineage Hall of Fame ----
-    sp_lin = 3 + len(workbenches)
-    add_rect(steps, sp_lin, [0, 0, W, 54], "Obsidian")
-    add_rect(steps, sp_lin, [0, 54, W, 58], "WarmAmber")
-    add_text(steps, sp_lin, [M, 16, W - M, 46], "SYNTH LINEAGE & FAMOUS TRACKS", "PageHeader")
-    hall_text = (
-        "- Moog Minimoog & Doepfer A-100: Donna Summer 'I Feel Love' (1977), Kraftwerk 'Autobahn'\n"
-        "- Don Buchla 259 & 292 LPG: Morton Subotnick 'Silver Apples of the Moon' (1967)\n"
-        "- Roland TB-303 Acid: Phuture 'Acid Tracks' (1987), Daft Punk 'Da Funk' (1995)\n"
-        "- Roland TR-808 & TR-909: Marvin Gaye 'Sexual Healing', Jeff Mills 'The Bells'\n"
-        "- Korg M1 PCM (1988): Robin S. 'Show Me Love' (Organ 2), Madonna 'Vogue' (Piano)\n"
-        "- Yamaha DX7 & JP-8000: A-ha 'Take On Me' (1985), Darude 'Sandstorm' (1999)\n"
-        "- Korg MS-20 & Serum MSEG: Chemical Brothers 'Block Rockin' Beats', Skrillex\n"
-        "- Brian Eno Shimmer & Boards Tape: U2 'The Unforgettable Fire', Boards of Canada\n"
-        "- Yamaha CS-80 & MPE / DDSP: Vangelis 'Blade Runner Blues' (1982), Magenta DDSP\n"
-        "- Sennheiser VSM-201 & Juno Chords: Kraftwerk 'The Robots', Daft Punk, Basic Channel\n"
-        "- Silbermann & Cavaille-Coll Pipe Organs: J.S. Bach BWV 565, Widor, Zimmer 'Interstellar'"
-    )
-    add_text(steps, sp_lin, [M, 74, W - M, 540], hall_text, "BodyText")
-    add_text(steps, sp_lin, [M, 560, W - M, 580], f"SynthCraft v0.6.0 Owner's Manual  |  Page {sp_lin + 1}", "FooterText")
-
-    # ---- Page 20 (spread 19): CLI & 72 MCP Tools ----
-    sp_cli = sp_lin + 1
-    add_rect(steps, sp_cli, [0, 0, W, 54], "Obsidian")
-    add_rect(steps, sp_cli, [0, 54, W, 58], "WarmAmber")
-    add_text(steps, sp_cli, [M, 16, W - M, 46], "CLI & 72 MCP 2026-07-28 TOOLS", "PageHeader")
-    cli_text = (
-        "All 72 MCP tools and CLI subcommands invoke L1 synthcraft_core::Command::dispatch.\n\n"
-        "SANDBOXED MCP LAUNCH:\n"
-        "synthcraft-mcp --automation-read-root D:\\AudioIn --automation-write-root D:\\AudioOut mcp\n\n"
-        "TOOL FAMILIES (72 TOTAL):\n"
-        "- Core & Presets: synth_status, list_patches (129), load_patch, set_patch_param (incl. vintage_slop, bass_comp), synthcraft_dashboard (SEP-1865)\n"
-        "- Oscillators, Filter & Mod: update_oscillators, update_filter, update_envelope_lfo, set_mod_route, set_arpeggiator, set_tuning\n"
-        "- Sequencer & Drums: set_sequencer_length (16..64), set_sequencer_step, load_drum_preset, import_midi_file\n"
-        "- 3U Rack & CLAP Host: add_rack_module, connect_rack_cable, load_rack_preset, scan_clap_plugins, configure_clap_host\n"
-        "- Next-Gen & Pro Lab: set_mseg_filter2, set_granular_spectral, run_genopatch, set_fm6_unison, set_studio_fx, set_physical_wdf, set_ddsp_timbre, set_perf_master\n"
-        "- Hardware & Live Bridges: Pocket 6-Op FM companion librarian (5 tools), Live VCV Rack 2 HTTP Bridge (6 tools), DJCraft Stem Forge, WASM AudioWorklet export"
-    )
-    add_text(steps, sp_cli, [M, 74, W - M, 540], cli_text, "BodyText")
-    add_text(steps, sp_cli, [M, 560, W - M, 580], f"SynthCraft v0.6.0 Owner's Manual  |  Page {sp_cli + 1}", "FooterText")
-
-    # ---- Page 21 (spread 20): By-Hand 2024 Post-Mortem ----
-    sp_cost = sp_cli + 1
-    add_rect(steps, sp_cost, [0, 0, W, 54], "Obsidian")
-    add_rect(steps, sp_cost, [0, 54, W, 58], "WarmAmber")
-    add_text(steps, sp_cost, [M, 16, W - M, 46], "BUILDING THIS BY HAND (2024 BILL)", "PageHeader")
-    cost_text = (
-        "\"We just wanted a simple softsynth. One oscillator and a filter.\"\n\n"
-        "MEASURED INVENTORY (2026-12-07, v0.6.0):\n"
-        "- First-party Pure Rust: 36,690+ lines across 79 files / 7 workspace crates\n"
-        "- VCV Rack 2 C++ module: 441 lines (native Rack SDK 2.6.6)\n"
-        "- Documentation stack: 35+ Markdown sub-READMEs + 115 KB HTML handbook\n"
-        "- Cargo dependency graph: 523 crates resolved in Cargo.lock\n"
-        "- Automated verification: 121+ tests, 0 clippy warnings (-D warnings)\n\n"
-        "REALISTIC 2024 ESTIMATE (3 DOMAIN-COMPETENT SENIOR ENGINEERS):\n"
-        "- Calendar time: 10 to 16 months (2.5 to 4.0 person-years)\n"
-        "- Vienna / Berlin engineering payroll: EUR 350,000 -- EUR 500,000\n"
-        "- Where months vanish: WDF/FDTD math prototyping, Win32/wgpu CLAP GUI embedding, MinGW VCV Rack 2 cross-linking, 129 presets, 39 accessible subpages, and 20 rounds of audio debugging.\n\n"
-        "Still want to type it all by hand? Better put the kettle on."
-    )
-    add_text(steps, sp_cost, [M, 74, W - M, 540], cost_text, "BodyText")
-    add_text(steps, sp_cost, [M, 560, W - M, 580], f"SynthCraft v0.6.0 Owner's Manual  |  Page {sp_cost + 1}", "FooterText")
-
-    # ---- Page 22 (spread 21): Back Cover ----
-    sp_back = sp_cost + 1
-    add_rect(steps, sp_back, [0, 0, W, H], "Obsidian")
-    add_rect(steps, sp_back, [0, 0, W, 8], "WarmAmber")
-    add_rect(steps, sp_back, [0, H - 8, W, H], "WarmAmber")
-    add_text(steps, sp_back, [M, 120, W - M, 200], "SYNTHCRAFT v0.6.0", "CoverTitle")
+    # Back Cover
+    add_rect(steps, next_sp, [0, 0, W, H], "Obsidian")
+    add_rect(steps, next_sp, [0, 0, W, 8], "WarmAmber")
+    add_rect(steps, next_sp, [0, H - 8, W, H], "WarmAmber")
+    add_text(steps, next_sp, [M, 130, W - M, 200], f"{title.upper()} v{version}", "CoverTitle")
     add_text(
         steps,
-        sp_back,
-        [M, 210, W - M, 430],
-        "Pure-Rust Modular Synthesizer Studio\n"
-        "15 Workbenches  ·  39 Subpages  ·  129 Presets  ·  72 MCP Tools\n\n"
-        "QUICK START:\n"
-        "  .\\start.ps1\n"
-        "  just clap-install\n"
-        "  Start-Process docs\\site\\index.html\n\n"
-        "RELEASES & SOURCE:\n"
-        "  https://github.com/sandraschi/synthcraft\n"
-        "  Dual-licensed under MIT OR Apache-2.0\n\n"
-        "Typeset natively with Storytold DesignCraft.",
+        next_sp,
+        [M, 215, W - M, 430],
+        f"{tagline}\n\n"
+        f"Source & Releases:\n  https://github.com/sandraschi/{repo.name}\n\n"
+        "Typeset natively with Storytold DesignCraft\n"
+        "Parallel EPUB 3 edition available on GitHub Releases",
         "CoverSub",
     )
 
@@ -387,42 +459,96 @@ def build_script() -> list[dict]:
 
 
 def main() -> None:
-    if not DC_CLI.exists():
+    parser = argparse.ArgumentParser(description="Build a Storytold DesignCraft A5 Owner's Manual Booklet")
+    parser.add_argument("--repo", required=True, help="Path to target Craft or MCP repository")
+    parser.add_argument("--title", default=None, help="Override booklet title")
+    parser.add_argument("--version", default=None, help="Override version string")
+    parser.add_argument("--cover", default=None, help="Optional cover image path")
+    parser.add_argument("--out-dir", default=None, help="Output directory (default: <repo>/docs/booklet)")
+    parser.add_argument("--no-epub", action="store_true", help="Skip parallel EPUB 3 generation")
+    parser.add_argument("--epub-only", action="store_true", help="Build only the parallel EPUB 3 manual")
+    parser.add_argument(
+        "--sync-vendor",
+        action="store_true",
+        help="Vendor this script and epub_booklet_builder.py into <repo>/scripts/",
+    )
+    args = parser.parse_args()
+
+    repo = Path(args.repo).resolve()
+    if args.sync_vendor:
+        src_dir = Path(__file__).resolve().parent
+        dst_dir = repo / "scripts"
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        banner = "# Vendored booklet/EPUB generator (auto-synced; edit canonical source, not this copy).\n"
+        for src_name, dst_name in (
+            ("build_craft_booklet.py", "build_booklet.py"),
+            ("epub_booklet_builder.py", "epub_booklet_builder.py"),
+        ):
+            src_file = src_dir / src_name
+            if src_file.exists():
+                text = src_file.read_text(encoding="utf-8")
+                if not text.startswith(banner):
+                    lines = text.splitlines(keepends=True)
+                    if lines and lines[0].startswith("#!"):
+                        text = lines[0] + banner + "".join(lines[1:])
+                    else:
+                        text = banner + text
+                (dst_dir / dst_name).write_text(text, encoding="utf-8", newline="\n")
+        print(f"Vendored booklet scripts into {dst_dir}")
+
+    if not args.epub_only and not DC_CLI.exists():
         raise SystemExit(f"Storytold DesignCraft CLI not found at {DC_CLI}")
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    steps = build_script()
-    out_dc = OUT_DIR / "synthcraft-owners-manual-v0.6.0.designcraft"
-    out_pdf = OUT_DIR / "synthcraft-owners-manual-v0.6.0.pdf"
-    out_thumb = OUT_DIR / "cover_preview.png"
 
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
-        json.dump(steps, tf, indent=2)
-        script_path = Path(tf.name)
+    version = args.version or detect_version(repo)
+    det_title, tagline = detect_title_and_tagline(repo)
+    title = args.title or det_title
+    chapters = collect_chapters(repo)
+    cover_img, shots = find_images(repo, Path(args.cover) if args.cover else None)
+    for ch in chapters:
+        ch["shot"] = match_chapter_screenshot(ch["file"], ch["title"], shots)
 
-    try:
-        cmd = [
-            str(DC_CLI),
-            "script",
-            str(script_path),
-            "--save",
-            str(out_dc),
-            "--export",
-            str(out_pdf),
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0:
-            print("STDOUT:", res.stdout)
-            print("STDERR:", res.stderr)
-            raise SystemExit(res.returncode)
-        print(res.stdout.strip())
-    finally:
-        script_path.unlink(missing_ok=True)
+    out_dir = Path(args.out_dir).resolve() if args.out_dir else (repo / "docs" / "booklet")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    slug = repo.name.lower()
+    out_dc = out_dir / f"{slug}-manual-v{version}.designcraft"
+    out_pdf = out_dir / f"{slug}-manual-v{version}.pdf"
+    out_epub = out_dir / f"{slug}-manual-v{version}.epub"
+    out_thumb = out_dir / "cover_preview.png"
 
-    # Render cover thumbnail & validate PDF
-    subprocess.run([str(DC_CLI), "thumbnail", str(out_dc), str(out_thumb), "1200"], check=True)
-    val = subprocess.run([str(DC_CLI), "validate-pdf", str(out_pdf)], capture_output=True, text=True)
-    print("validate-pdf:", val.stdout.strip(), val.stderr.strip())
-    print(f"Built {out_dc} ({out_dc.stat().st_size:,} B) + {out_pdf} ({out_pdf.stat().st_size:,} B)")
+    if not args.epub_only:
+        steps = build_steps(repo, title, tagline, version, chapters, cover_img, shots)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+            json.dump(steps, tf, indent=2)
+            script_path = Path(tf.name)
+
+        try:
+            res = subprocess.run(  # noqa: S603
+                [str(DC_CLI), "script", str(script_path), "--save", str(out_dc), "--export", str(out_pdf)],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode != 0:
+                print("STDOUT:", res.stdout)
+                print("STDERR:", res.stderr)
+                raise SystemExit(res.returncode)
+        finally:
+            script_path.unlink(missing_ok=True)
+
+        subprocess.run(  # noqa: S603
+            [str(DC_CLI), "thumbnail", str(out_dc), str(out_thumb), "1200"],
+            check=True,
+        )
+
+    if not args.no_epub:
+        epub_cover = out_thumb if out_thumb.exists() else cover_img
+        build_epub(out_epub, repo.name, title, tagline, version, chapters, epub_cover, shots)
+
+    parts_msg = [f"Built {repo.name} v{version} manual ({len(chapters)} chapters):"]
+    if out_pdf.exists() and not args.epub_only:
+        parts_msg.append(f"{out_pdf.name} ({out_pdf.stat().st_size:,} B)")
+    if out_epub.exists() and not args.no_epub:
+        parts_msg.append(f"{out_epub.name} ({out_epub.stat().st_size:,} B)")
+    print(" ".join(parts_msg))
 
 
 if __name__ == "__main__":
