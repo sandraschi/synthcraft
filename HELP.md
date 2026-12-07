@@ -1,4 +1,4 @@
-# SynthCraft v0.4.0 -- Help & User Guide
+# SynthCraft v0.6.0 -- Help & User Guide
 
 ## Get Started
 
@@ -41,7 +41,7 @@ synthcraft-mcp set-perf-master --chord-enabled true --chord-mode DubMinor9 --mas
 synthcraft-mcp render-wav --path loop_128bpm_8A.wav --duration-ms 2000
 ```
 
-### MCP Server (`2026-07-28` stdio, 60 Tools)
+### MCP Server (`2026-07-28` stdio, 72 Tools)
 ```powershell
 synthcraft-mcp --mcp --automation-read-root D:\AudioIn --automation-write-root D:\AudioOut
 ```

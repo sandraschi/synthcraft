@@ -18,7 +18,7 @@ Capture fresh local GPU screenshots into `docs/screenshots/`:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\capture-screenshots.ps1
 ```
 
-> **Interactive Browser Guide**: Open [`docs/site/index.html`](docs/site/index.html) in any browser for a searchable, interactive studio handbook covering all **15 workbenches**, **39 subpages**, **129 presets**, **hardware lineage**, **famous tracks**, and **60 CLI/MCP tools**.
+> **Interactive Browser Guide**: Open [`docs/site/index.html`](docs/site/index.html) in any browser for a searchable, interactive studio handbook covering all **15 workbenches**, **39 subpages**, **129 presets**, **hardware lineage**, **famous tracks**, and **72 CLI/MCP tools**.
 > **Crate Sub-READMEs**: [`synthcraft-core`](crates/synthcraft-core/README.md) · [`synthcraft-mcp`](crates/synthcraft-mcp/README.md) · [`synthcraft-app`](crates/synthcraft-app/README.md) · [`synthcraft-clap`](crates/synthcraft-clap/README.md) · [`synthcraft-clap-host`](crates/synthcraft-clap-host/README.md) · [`synthcraft-ffi`](crates/synthcraft-ffi/README.md) · [`synthcraft-wasm`](crates/synthcraft-wasm/README.md) | [`HELP.md`](HELP.md)
 >
 > **Thinking of building something similar by hand?** [Read this and sob.](docs/BY_HAND_COST_ESTIMATE.md) *(35,441 lines of pure Rust, 15 workbenches, CLAP + VCV Rack 2 + WASM + Cathedral Pipe Organ -- the exact 2024 3-engineer, 10--16 month bill.)*
@@ -34,7 +34,7 @@ You can play and control the exact same audio engine in **five ways**:
 2. **Native CLAP `1.2.2` DAW Plugin (`SynthCraft.clap`)** -- Plugin ID `dev.sandraschi.synthcraft`, embedded hardware UI (`CLAP_EXT_GUI`), full MPE and per-note Poly-Mod (`CLAP_EVENT_NOTE_EXPRESSION` + `CLAP_EVENT_PARAM_MOD`), verified live in **SoundCraft** and **REAPER**.
 3. **Native VCV Rack 2 Module (`SynthCraft 2.0.0`)** -- Compiled C++/FFI `plugin.dll` against Rack SDK `2.6.6`, polyphonic V/Oct, gate, velocity, CV inputs, right-click context menus, live-loaded in **VCV Rack Free 2.6.6**.
 4. **Live DJCraft Bridge (`DJLink` / `DJPD` / `DJFX`)** -- Tempo/beatgrid sync, live pad triggers, live stereo vocal/deck input into the 16-Band Vocoder and Granular Cloud, and 1-click beatgrid-locked `.wav` stem forging.
-5. **CLI & Sandboxed MCP `2026-07-28` Server (`synthcraft-mcp`)** -- 60 automation tools for scripting, headless WAV rendering, spectral analysis, and AI co-production.
+5. **CLI & Sandboxed MCP `2026-07-28` Server (`synthcraft-mcp`)** -- 72 automation tools (incl. Antigravity SEP-1865 dashboard, Pocket 6-Op FM librarian & live VCV Rack 2 bridge) for scripting, headless WAV rendering, spectral analysis, and AI co-production.
 
 ---
 

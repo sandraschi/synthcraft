@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- **Live Analog Calibration in `SynthRt`** (`synthcraft-core::{analog_simd, rt, edit}`, `synthcraft-app::mod_wavetable_ui`): wired per-voice `VintageSlopParams` component tolerance / thermal drift and ZDF bass-preserving resonance compensation directly into the real-time voice loop with faceplate sliders.
+- **Hardware/Virtual MIDI Output** (`synthcraft-app::{midi_io, pipe_organ_ui}`): `midir` MIDI Output port scanning, connection, note/panic output for driving external hardware synths (Pocket 6-Op FM) and standalone GrandOrgue.
+- **Live VCV Rack 2 Bridge & UI** (`synthcraft-core::vcv_bridge`, `synthcraft-app::vcv_bridge_ui`, `synthcraft-mcp`): HTTP bridge client, Workbench 1 UI panel, and 6 MCP tools.
+- **Pocket 6-Op FM Companion Librarian** (`synthcraft-core::pocket_6op`, `docs/POCKET_FM_SETUP.md`): bank validation, SFZ export, CC map, and dump inspection.
+- **Antigravity SEP-1865 MCP App Dashboard** (`synthcraft-mcp::mcp_app`): `ui://synthcraft/dashboard.html` bringing total MCP `2026-07-28` tools to **72**.
+- **CI, Screenshots & Reassessment** (`.github/workflows/ci.yml`, `docs/screenshots/01..04.png`, `docs/ANALYSIS_2026-12-04.md`, 7 crate sub-READMEs).
+
 ## [0.5.0] - 2026-11-25
 
 ### Added

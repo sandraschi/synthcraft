@@ -1,15 +1,14 @@
-# SynthCraft 0.5.0 (2026-11-25)
+# SynthCraft 0.6.0 (2026-12-07)
 
 ## Highlights
-- **Cathedral Pipe Organ Console & GrandOrgue Bach MIDI Depot (Workbench 15)**: Pure-Rust 16-stop *Werkprinzip* pipe organ engine (`Hauptwerk`, `Schwellwerk`, `Pedalwerk`), 8 Combination Thumb Pistons, manual/pedal/octave couplers (`SW->HW`, `HW->PED`, `SW->PED`, `Sub 16'`, `Super 4'`), Swell Box Venetian shutters, Crescendo Walze (`pp -> Tutti`), Wind-Chest Chiff, Bellows Wind Sag, Tremulant, 5 historical temperaments (`Werckmeister III`, `Kirnberger III`, `Silbermann 1/6-Comma Meantone`, `Quarter-Comma Meantone`, `12-TET`), and direct `.mid` scanner/importer for `grandorgue-mcp/midi_depot`.
-- **129-Preset Pro Factory Bank & Serum/Pigments Preset Browser**: Expanded from 9 to 129 verified-audible factory presets across 12 categories (including 10 Cathedral Pipe Organ presets), with live search, category counts, 18 engine badges, star favorites, and musical `Mutate (+/- 15%)` with 64-deep Undo/Redo.
-- **Drag-and-Drop Modulation, Visual Wavetable Frame Editor & OS `.wav` Drop**: Serum/Vital-style drag-to-modulate source pills & drop-target badges, interactive 16-harmonic wavetable waveform sculptor, and OS `.wav` drag-and-drop directly into Genopatch, Convolution IR Reverb, and the 24-Grain Granular Cloud.
-- **Golden-Ear Analog Calibration & 4-Wide SIMD**: Per-voice analog component tolerance & thermal drift (`VintageSlopParams`), ZDF bass-preserving resonance compensation, compact pure-Rust Neural DDSP harmonic MLP, and 4-wide auto-vectorizable SIMD stereo voice mixer (`#![forbid(unsafe_code)]`).
-- **Next-Gen, Pro Lab, Visuals/MPE/DDSP & Performance/Mastering Suite (Workbenches 11-14)**: 64-Step Acid Sequencer, 8-Voice TR-808/909 Drum Machine, 16-Point MSEG + Dual Morph Filter B, 24-Grain Cloud + 64-Partial Spectral, Multi-Core Genopatch, 6-Op Thru-Zero FM + 16-Voice Hyper-Unison, Reorderable OTT/IR/Shimmer/Tape FX Rack, 8x8 2D FDTD Mesh + 8x WDF Analog Circuits, 3D Waterfall + Lissajous Scope, MPE & CLAP Poly-Mod, Neural DDSP, 1-Finger Chord Memory + Scale Lock, 16-Band Analog Vocoder, 8-Scene XY Morph, and Studio Mastering Bus.
-- **39-Subpage Documentation Stack & Interactive HTML Handbook**: Dedicated human-readable sub-READMEs for all 15 workbenches (`docs/workbenches/01..15`), contextual `? Guide` drawer and searchable `F1` Encyclopedia inside `synthcraft-app`, plus a self-contained interactive HTML handbook (`docs/site/index.html`) with full hardware provenance and famous tracks.
-- **Live Host Verification**: `SynthCraft.clap` (`1.2.2`, `dev.sandraschi.synthcraft`) live-verified in SoundCraft & REAPER; native `SynthCraft 2.0.0` C++/FFI `plugin.dll` compiled against Rack SDK `2.6.6` and live-loaded in VCV Rack Free `2.6.6`; 60 CLI & MCP `2026-07-28` tools.
+- **Live Analog Calibration (`VintageSlopParams` & ZDF Bass Compensation)**: Wired per-voice analog component tolerance, thermal drift (`VoiceTolerance`), and bass-preserving ladder resonance compensation (`zdf_bass_compensation_gain`) directly into `SynthRt`'s voice loop with live faceplate sliders on Workbench 1.
+- **Hardware/Virtual MIDI Output (`midir`)**: Added `MidiOutHandle` (`list_output_ports`, `connect_output`, `send_note_on/off`, `send_all_notes_off`) and a MIDI Out console bar in Workbench 15 to drive external gear (Pocket 6-Op FM unit, hardware synths, or standalone GrandOrgue).
+- **Live VCV Rack 2 HTTP Bridge & UI**: Integrated live VCV Rack 2 bridge client (`vcv_bridge.rs`), Workbench 1 UI (`vcv_bridge_ui.rs`), and 6 MCP tools (`vcv_bridge_*`).
+- **Pocket 6-Op FM Companion Librarian**: Added `pocket_6op.rs` (CC map, dump inspection, sample plan, bank validation, SFZ export, and `docs/POCKET_FM_SETUP.md`).
+- **Antigravity SEP-1865 MCP App Dashboard**: Embedded interactive `ui://synthcraft/dashboard.html` dashboard (`mcp_app.rs`), bringing the MCP `2026-07-28` server to **72 tools**.
+- **CI, Cross-Platform CLAP, Sub-READMEs & Fresh Analysis**: Added GitHub Actions CI (`.github/workflows/ci.yml`), fixed non-Windows `synthcraft-clap` builds, added all 7 crate sub-READMEs, 4 desktop screenshots (`docs/screenshots/01..04.png`), and `docs/ANALYSIS_2026-12-04.md`.
 
 ## Verification
 - `[craft-floor] ok synthcraft`
 - `cargo clippy --workspace --all-targets -- -D warnings`: 0 warnings across all 7 workspace crates
-- `cargo test --workspace`: 108 passed, 0 failed (all 129 presets audio-verified + `egui_kittest` accessibility across all 15 workbenches / 39 subpages)
+- `cargo test --workspace`: all unit, integration, ABI, sandbox, WASM, and headless `egui_kittest` accessibility tests green (including 72-tool MCP assertion & 129-preset audio synthesis)
