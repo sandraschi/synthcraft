@@ -43,6 +43,7 @@ Instead of cramming everything into one giant page, SynthCraft keeps focused, hu
 |---|---|
 | **All 15 Workbenches / 39 Subpages** | [`docs/WORKBENCH_ATLAS.md`](docs/WORKBENCH_ATLAS.md) -> [`docs/workbenches/01..15`](docs/workbenches/) |
 | **Interactive HTML Studio Handbook** | [`docs/site/index.html`](docs/site/index.html) |
+| **Print-Ready A5 Owner's Manual (DesignCraft)** | [`synthcraft-owners-manual-v0.6.0.pdf`](docs/booklet/synthcraft-owners-manual-v0.6.0.pdf) · [`.designcraft` source](docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft) |
 | **Complete Feature Matrix & Crate Map** | [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) |
 | **Synth Provenance, History & Famous Tracks** | [`docs/SYNTH_LINEAGE.md`](docs/SYNTH_LINEAGE.md) |
 | **CLI & 72 MCP `2026-07-28` Tools** | [`docs/CLI_AND_MCP.md`](docs/CLI_AND_MCP.md) |
