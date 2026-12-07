@@ -124,7 +124,8 @@ def build_script() -> list[dict]:
         },
         # Studio Hardware Palette Swatches
         {"command": "swatch.create", "params": {"name": "Obsidian", "color": "#101622"}},
-        {"command": "swatch.create", "params": {"name": "WarmAmber", "color": "#D97706"}},
+        {"command": "swatch.create", "params": {"name": "WarmAmber", "color": "#F59E0B"}},
+        {"command": "swatch.create", "params": {"name": "CoverCream", "color": "#F1F5F9"}},
         {"command": "swatch.create", "params": {"name": "StudioCyan", "color": "#0369A1"}},
         {"command": "swatch.create", "params": {"name": "SoftCream", "color": "#F5F2EA"}},
         {"command": "swatch.create", "params": {"name": "TintCyan", "color": "#EBF5FB"}},
@@ -142,7 +143,7 @@ def build_script() -> list[dict]:
             "command": "style.paragraph.create",
             "params": {
                 "name": "CoverSub",
-                "chars": {"fontFamily": "Segoe UI", "size": 10.5, "leading": {"kind": "points", "value": 15}, "fill": "WarmAmber"},
+                "chars": {"fontFamily": "Segoe UI", "size": 10.5, "leading": {"kind": "points", "value": 15}, "fill": "CoverCream"},
             },
         },
         {
