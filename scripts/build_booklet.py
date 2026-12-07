@@ -251,7 +251,13 @@ def build_script() -> list[dict]:
         add_text(steps, 2, crect, cap, "FooterText")
     add_text(steps, 2, [M, 560, W - M, 580], "SynthCraft v0.6.0 Owner's Manual  |  Page 3", "FooterText")
 
-    # ---- Pages 4..18 (spreads 3..17): One Dedicated Page per Workbench ----
+    # ---- Pages 4..18 (spreads 3..17): One Dedicated Page per Workbench (with inline UI screenshots) ----
+    inline_shots = {
+        0: ("01_eurorack_studio.png", "Workbench 1: 3U Eurorack Skiff, Patch Cables & Analog Voice"),
+        4: ("02_sequencer_drums.png", "Workbench 5: 64-Step Acid Sequencer & TR-808/909 Drum Machine"),
+        10: ("04_daylight_nextgen.png", "Workbench 11: Next-Gen Lab (MSEG, Dual Filter B, Granular & Genopatch)"),
+        14: ("03_pipe_organ.png", "Workbench 15: 16-Stop Cathedral Pipe Organ Console & Bach MIDI Depot"),
+    }
     for idx, wb in enumerate(workbenches):
         sp = 3 + idx
         page_num = sp + 1
@@ -260,22 +266,34 @@ def build_script() -> list[dict]:
         add_text(steps, sp, [M, 14, W - M, 48], wb["title"].upper(), "PageHeader")
 
         sub_block = "INCLUDED SUBPAGES\n" + "\n".join(f"- {s}" for s in wb["subs"])
-        body_text = f"{wb['intro']}\n\n{sub_block}"
-        add_text(steps, sp, [M, 72, W - M, 286], body_text, "BodyText")
-
-        # Hardware Lineage box
-        add_rect(steps, sp, [M, 298, W - M, 418], "TintCyan")
-        lin_txt = "HARDWARE LINEAGE & PROVENANCE\n" + (
-            "\n".join(wb["lineage"]) if wb["lineage"] else "- Pure-Rust studio architecture."
-        )
-        add_text(steps, sp, [M + 10, 306, W - M - 10, 412], lin_txt[:560], "CalloutText")
-
-        # Famous Tracks box
-        add_rect(steps, sp, [M, 430, W - M, 544], "SoftCream")
-        trk_txt = "FAMOUS TRACKS & ICONIC USAGE\n" + (
-            "\n".join(wb["tracks"]) if wb["tracks"] else "- Classic & modern electronic productions."
-        )
-        add_text(steps, sp, [M + 10, 438, W - M - 10, 538], trk_txt[:540], "CalloutText")
+        if idx in inline_shots:
+            shot_file, shot_cap = inline_shots[idx]
+            add_image(steps, sp, [M, 66, W - M, 232], ROOT / "docs" / "screenshots" / shot_file)
+            add_text(steps, sp, [M, 235, W - M, 249], shot_cap, "FooterText")
+            add_text(steps, sp, [M, 253, W - M, 355], f"{wb['intro'][:210]}\n{sub_block}", "BodyText")
+            add_rect(steps, sp, [M, 362, W - M, 452], "TintCyan")
+            lin_txt = "HARDWARE LINEAGE & PROVENANCE\n" + (
+                "\n".join(wb["lineage"][:2]) if wb["lineage"] else "- Pure-Rust studio architecture."
+            )
+            add_text(steps, sp, [M + 10, 368, W - M - 10, 448], lin_txt[:340], "CalloutText")
+            add_rect(steps, sp, [M, 460, W - M, 546], "SoftCream")
+            trk_txt = "FAMOUS TRACKS & ICONIC USAGE\n" + (
+                "\n".join(wb["tracks"][:2]) if wb["tracks"] else "- Classic & modern electronic productions."
+            )
+            add_text(steps, sp, [M + 10, 466, W - M - 10, 542], trk_txt[:340], "CalloutText")
+        else:
+            body_text = f"{wb['intro']}\n\n{sub_block}"
+            add_text(steps, sp, [M, 72, W - M, 286], body_text, "BodyText")
+            add_rect(steps, sp, [M, 298, W - M, 418], "TintCyan")
+            lin_txt = "HARDWARE LINEAGE & PROVENANCE\n" + (
+                "\n".join(wb["lineage"]) if wb["lineage"] else "- Pure-Rust studio architecture."
+            )
+            add_text(steps, sp, [M + 10, 306, W - M - 10, 412], lin_txt[:560], "CalloutText")
+            add_rect(steps, sp, [M, 430, W - M, 544], "SoftCream")
+            trk_txt = "FAMOUS TRACKS & ICONIC USAGE\n" + (
+                "\n".join(wb["tracks"]) if wb["tracks"] else "- Classic & modern electronic productions."
+            )
+            add_text(steps, sp, [M + 10, 438, W - M - 10, 538], trk_txt[:540], "CalloutText")
 
         add_text(steps, sp, [M, 560, W - M, 580], f"SynthCraft v0.6.0 Owner's Manual  |  Page {page_num}", "FooterText")
 
