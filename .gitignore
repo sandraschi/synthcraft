@@ -18,3 +18,7 @@
 /demo_*.rpp
 /demo_*.scraft
 /Backups/
+
+# editor and agent backup files
+*.bak-*
+*.bak_*
