@@ -27,3 +27,14 @@ SynthCraft is dual-licensed under `MIT OR Apache-2.0` and authored by Sandra Sch
 
 - `vsco2ce-violin-section-sus`, `vsco2ce-cello-section-sus`, `vsco2ce-concert-harp`, `vsco2ce-glockenspiel`, `vsco2ce-marimba`, `vsco2ce-flute-susvib` -- VSCO 2 Community Edition by Versilian Studios LLC (`https://github.com/sgossner/VSCO-2-CE`, `CC0-1.0`).
 - `vcsl-cembalo-harpsichord`, `vcsl-cembalo-lute-stop`, `vcsl-pipe-organ-loud`, `vcsl-pipe-organ-pedal` -- Versilian Community Sample Library (VCSL) by Versilian Studios LLC (`https://github.com/sgossner/VCSL`, `CC0-1.0`). English Cembalo / Harpsichord (Normal & Lute stops) and Cathedral Pipe Organ (Full Principal/Mixture & 16' Pedal).
+
+## Release documentation assets
+
+- `docs/booklet/cover_preview.png` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.6.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-owners-manual-v0.6.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/01_eurorack_studio.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/02_sequencer_drums.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/03_pipe_organ.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/04_daylight_nextgen.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
