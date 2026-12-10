@@ -332,6 +332,22 @@ pub enum CliSub {
         #[arg(long, default_value_t = 32)]
         steps: usize,
     },
+    /// Write a live step script into the sequencer (original syntax, example: "+0 +0 +7 ~")
+    ApplyStepScript {
+        /// Whitespace separated tokens, 1 to 64 steps
+        script: String,
+        #[arg(long, default_value_t = 48)]
+        root_midi: u8,
+    },
+    /// Fill the sequencer from a pulse mask (pulses hits over steps)
+    ApplyEuclidRhythm {
+        #[arg(long, default_value_t = 3)]
+        pulses: usize,
+        #[arg(long, default_value_t = 8)]
+        steps: usize,
+        #[arg(long, default_value_t = 48)]
+        root_midi: u8,
+    },
     /// Load a built-in 8-voice TR-808/909 drum machine kit preset
     LoadDrumPreset {
         /// Preset id: tr909_berlin_techno, tr808_electro, house_1990_classic, dnb_amen_174, acid_303_groove, polyrhythm_64
@@ -991,6 +1007,19 @@ fn run_cli_subcommand(
             }
         }
         CliSub::SetSequencerLength { steps } => Command::SetSequencerLength { steps },
+        CliSub::ApplyStepScript { script, root_midi } => Command::ApplyStepScript {
+            script,
+            root_midi: Some(root_midi),
+        },
+        CliSub::ApplyEuclidRhythm {
+            pulses,
+            steps,
+            root_midi,
+        } => Command::ApplyEuclidRhythm {
+            pulses,
+            steps,
+            root_midi: Some(root_midi),
+        },
         CliSub::LoadDrumPreset { preset_id } => Command::LoadDrumPreset { preset_id },
         CliSub::SetMsegFilter2 {
             mseg_mode,
@@ -2010,6 +2039,32 @@ pub fn handle_mcp_request(
                     let steps = args.get("steps").and_then(Value::as_u64).unwrap_or(32) as usize;
                     Command::SetSequencerLength { steps }.dispatch(engine)
                 }
+                "apply_step_script" => {
+                    let script = args
+                        .get("script")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    let root_midi = args
+                        .get("root_midi")
+                        .and_then(Value::as_u64)
+                        .map(|v| v.min(127) as u8);
+                    Command::ApplyStepScript { script, root_midi }.dispatch(engine)
+                }
+                "apply_euclid_rhythm" => {
+                    let pulses = args.get("pulses").and_then(Value::as_u64).unwrap_or(3) as usize;
+                    let steps = args.get("steps").and_then(Value::as_u64).unwrap_or(8) as usize;
+                    let root_midi = args
+                        .get("root_midi")
+                        .and_then(Value::as_u64)
+                        .map(|v| v.min(127) as u8);
+                    Command::ApplyEuclidRhythm {
+                        pulses,
+                        steps,
+                        root_midi,
+                    }
+                    .dispatch(engine)
+                }
                 "load_drum_preset" => {
                     let preset_id = args
                         .get("preset_id")
@@ -2343,6 +2398,8 @@ fn mcp_tools_schema() -> Value {
         { "name": "forge_and_load_djcraft_deck", "description": "Render a BPM/Camelot-locked WAV stem (output_path inside --automation-write-root) and load it directly onto Deck A/B/C/D of a running DJCraft GUI.", "inputSchema": { "type": "object", "properties": { "deck": { "type": "string" }, "bars": { "type": "integer", "minimum": 1, "maximum": 16 }, "output_path": { "type": "string" } }, "required": ["output_path"] } },
         { "name": "reset_factory_patches", "description": "Reset all factory patches to their default state.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "set_sequencer_length", "description": "Set the acid sequencer pattern length to 16, 32, 48, or 64 steps (1..4 bars).", "inputSchema": { "type": "object", "properties": { "steps": { "type": "integer", "enum": [16, 32, 48, 64] } }, "required": ["steps"] } },
+        { "name": "apply_step_script", "description": "Write a live step script into the sequencer (original syntax: notes as m60 or midi:60, offsets as +7/-5, rests as ~, accent !, slide >, repeat *N).", "inputSchema": { "type": "object", "properties": { "script": { "type": "string" }, "root_midi": { "type": "integer", "minimum": 0, "maximum": 127 } }, "required": ["script"] } },
+        { "name": "apply_euclid_rhythm", "description": "Fill the sequencer from a pulse mask (pulses hits over steps, 2..64) on the root note.", "inputSchema": { "type": "object", "properties": { "pulses": { "type": "integer", "minimum": 1 }, "steps": { "type": "integer", "minimum": 2, "maximum": 64 }, "root_midi": { "type": "integer", "minimum": 0, "maximum": 127 } }, "required": ["pulses", "steps"] } },
         { "name": "load_drum_preset", "description": "Load a built-in 8-voice TR-808/909 drum machine kit preset (tr909_berlin_techno, tr808_electro, house_1990_classic, dnb_amen_174, acid_303_groove, polyrhythm_64).", "inputSchema": { "type": "object", "properties": { "preset_id": { "type": "string" } }, "required": ["preset_id"] } },
         { "name": "set_mseg_filter2", "description": "Configure the drawable MSEG envelope and Dual Morphing Filter B (formant_vowel, comb_positive, comb_negative, ms20_screamer, lp24, bp12, hp12).", "inputSchema": { "type": "object", "properties": { "mseg_mode": { "type": "string" }, "mseg_preset": { "type": "string" }, "filter2_mode": { "type": "string" }, "filter2_cutoff_hz": { "type": "number" }, "vowel_morph": { "type": "number" }, "filter2_mix": { "type": "number" } } } },
         { "name": "set_granular_spectral", "description": "Configure the 24-grain live-capture Granular Cloud and 64-Partial Spectral Additive Resynthesis engine.", "inputSchema": { "type": "object", "properties": { "granular_enabled": { "type": "boolean" }, "granular_mix": { "type": "number" }, "grain_size_ms": { "type": "number" }, "freeze": { "type": "boolean" }, "spectral_enabled": { "type": "boolean" }, "spectral_preset": { "type": "string" }, "spectral_mix": { "type": "number" } } } },
@@ -2672,7 +2729,7 @@ mod tests {
             .as_array()
             .map(Vec::len)
             .unwrap_or(0);
-        assert_eq!(tools, 72);
+        assert_eq!(tools, 74);
         let _ = std::fs::remove_file(&db);
     }
 
