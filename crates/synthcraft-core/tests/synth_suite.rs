@@ -207,6 +207,54 @@ fn all_six_demo_showcases_execute_and_produce_valid_spectra() {
     }
 }
 
+#[test]
+fn apply_step_script_writes_sequencer_and_reports_counts() {
+    let mut eng = SynthEngine::factory_seed();
+    let res = Command::ApplyStepScript {
+        script: "+0 +0 +7 +0 ~ +5 +3 +7".into(),
+        root_midi: Some(48),
+    }
+    .dispatch(&mut eng);
+    assert!(res.is_ok());
+    let val = res.unwrap_or_default();
+    assert_eq!(val["steps_len"], 16);
+    assert_eq!(val["script_steps"], 8);
+    assert_eq!(val["active_steps"], 7);
+    assert_eq!(eng.active_patch().steps[2].midi_note, 55);
+    assert!(!eng.active_patch().steps[4].active);
+}
+
+#[test]
+fn apply_step_script_rejects_bad_tokens() {
+    let mut eng = SynthEngine::factory_seed();
+    let bad = Command::ApplyStepScript {
+        script: "+0 nope ~".into(),
+        root_midi: Some(48),
+    }
+    .dispatch(&mut eng);
+    assert!(bad.is_err());
+}
+
+#[test]
+fn apply_euclid_rhythm_sets_pulse_mask() {
+    let mut eng = SynthEngine::factory_seed();
+    let res = Command::ApplyEuclidRhythm {
+        pulses: 3,
+        steps: 8,
+        root_midi: Some(48),
+    }
+    .dispatch(&mut eng);
+    assert!(res.is_ok());
+    let hits = eng
+        .active_patch()
+        .steps
+        .iter()
+        .take(8)
+        .filter(|s| s.active)
+        .count();
+    assert_eq!(hits, 3);
+}
+
 // ---------------------------------------------------------------------------
 // Real-time engine behaviour
 // ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@ pub mod fm_unison;
 pub mod fx_rack;
 pub mod genopatch;
 pub mod granular;
+pub mod live_script;
 pub mod mastering;
 pub mod midi;
 pub mod mod_matrix;
@@ -78,6 +79,9 @@ pub use genopatch::{
 };
 pub use granular::{
     GranularParams, GranularRuntime, SpectralParams, SpectralRuntime, MAX_GRAINS, SPECTRAL_PARTIALS,
+};
+pub use live_script::{
+    apply_steps_to_patch, euclid_rhythm, parse_step_script, target_len, ScriptStep,
 };
 pub use mastering::{MasteringParams, MasteringRuntime};
 pub use mod_matrix::{ModDest, ModRoute, ModSource};
@@ -626,6 +630,18 @@ pub enum Command {
     SetSequencerLength {
         steps: usize,
     },
+    /// Write a whitespace separated live step script into the sequencer.
+    /// Original clean-room syntax, see `live_script`. Example: `+0 +0 +7 ~`.
+    ApplyStepScript {
+        script: String,
+        root_midi: Option<u8>,
+    },
+    /// Fill the sequencer from a Bjorklund pulse mask (`pulses` hits over `steps`).
+    ApplyEuclidRhythm {
+        pulses: usize,
+        steps: usize,
+        root_midi: Option<u8>,
+    },
     LoadDrumPreset {
         preset_id: String,
     },
@@ -956,6 +972,41 @@ impl Command {
                     p.steps.truncate(target);
                 }
                 Ok(json!({ "steps_len": p.steps.len() }))
+            }
+            Self::ApplyStepScript { script, root_midi } => {
+                let root = root_midi.unwrap_or(48);
+                if root > 127 {
+                    return Err(SynthError::Validation("root_midi must be 0 to 127".into()));
+                }
+                let steps = crate::live_script::parse_step_script(script, root)?;
+                let p = engine.active_patch_mut();
+                let len = crate::live_script::apply_steps_to_patch(p, &steps, root);
+                let active = p.steps.iter().filter(|s| s.active).count();
+                Ok(json!({
+                    "steps_len": len,
+                    "script_steps": steps.len(),
+                    "active_steps": active,
+                    "root_midi": root,
+                }))
+            }
+            Self::ApplyEuclidRhythm {
+                pulses,
+                steps,
+                root_midi,
+            } => {
+                let root = root_midi.unwrap_or(48);
+                if root > 127 {
+                    return Err(SynthError::Validation("root_midi must be 0 to 127".into()));
+                }
+                let parsed = crate::live_script::euclid_rhythm(*pulses, *steps, root)?;
+                let p = engine.active_patch_mut();
+                let len = crate::live_script::apply_steps_to_patch(p, &parsed, root);
+                Ok(json!({
+                    "steps_len": len,
+                    "pulses": pulses,
+                    "rhythm_steps": steps,
+                    "root_midi": root,
+                }))
             }
             Self::LoadDrumPreset { preset_id } => {
                 let p = engine.active_patch_mut();

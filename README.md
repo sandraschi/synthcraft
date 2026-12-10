@@ -21,7 +21,7 @@ One shared DSP engine runs in **five ways**:
 2. **Native CLAP `1.2.2` DAW Plugin (`SynthCraft.clap`)** -- Plugin ID `dev.sandraschi.synthcraft`, embedded hardware UI (`CLAP_EXT_GUI`), full MPE & per-note Poly-Mod, live-verified in **SoundCraft** and **REAPER**.
 3. **Native VCV Rack 2 Module (`SynthCraft 2.0.0`) & Live HTTP Bridge** -- Compiled C++/FFI `plugin.dll` (Rack SDK `2.6.6`, live-loaded in VCV Rack Free `2.6.6`) plus live VCV Rack 2 bridge control.
 4. **Live DJCraft Bridge (`DJLink` / `DJPD` / `DJFX`)** -- Tempo/Camelot sync, live pad triggers, stereo vocal/deck routing into the 16-Band Vocoder and Granular Cloud, and 1-click `.wav` stem forging.
-5. **CLI & Sandboxed MCP `2026-07-28` Server (`synthcraft-mcp`)** -- **72 automation tools** + Antigravity SEP-1865 interactive dashboard (`ui://synthcraft/dashboard.html`).
+5. **CLI & Sandboxed MCP `2026-07-28` Server (`synthcraft-mcp`)** -- **74 automation tools** + Antigravity SEP-1865 interactive dashboard (`ui://synthcraft/dashboard.html`).
 
 ---
 
@@ -48,7 +48,7 @@ Instead of cramming everything into one giant page, SynthCraft keeps focused, hu
 | **Owner's Manual (EPUB 3 + DesignCraft A5 PDF)** | [`synthcraft-manual-v0.6.0.epub`](docs/booklet/synthcraft-manual-v0.6.0.epub) · [`synthcraft-owners-manual-v0.6.0.pdf`](docs/booklet/synthcraft-owners-manual-v0.6.0.pdf) · [`.designcraft`](docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft) |
 | **Complete Feature Matrix & Crate Map** | [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) |
 | **Synth Provenance, History & Famous Tracks** | [`docs/SYNTH_LINEAGE.md`](docs/SYNTH_LINEAGE.md) |
-| **CLI & 72 MCP `2026-07-28` Tools** | [`docs/CLI_AND_MCP.md`](docs/CLI_AND_MCP.md) |
+| **CLI & 74 MCP `2026-07-28` Tools** | [`docs/CLI_AND_MCP.md`](docs/CLI_AND_MCP.md) |
 | **CLAP `1.2.2`, VCV Rack 2 & WASM Plug-ins** | [`docs/PLUGINS.md`](docs/PLUGINS.md) |
 | **Cathedral Pipe Organ & GrandOrgue Bach MIDI** | [`docs/workbenches/15_pipe_organ.md`](docs/workbenches/15_pipe_organ.md) |
 | **Sample Banks (WAV/SFZ/SF2) & 1990 PCM** | [`docs/SAMPLES_AND_M1.md`](docs/SAMPLES_AND_M1.md) |
@@ -72,7 +72,7 @@ Start-Process docs\site\index.html
 cargo build --release -p synthcraft-clap
 just clap-install
 
-# Run CLI or sandboxed 72-tool MCP 2026-07-28 server
+# Run CLI or sandboxed 74-tool MCP 2026-07-28 server
 cargo run -p synthcraft-mcp -- status --json
 cargo run -p synthcraft-mcp -- --automation-read-root D:\AudioIn --automation-write-root D:\AudioOut mcp
 ```
