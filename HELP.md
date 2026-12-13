@@ -8,6 +8,19 @@ Every single subpage in the left sidebar has its own dedicated human-readable gu
 - Click **`? Guide`** in the top studio bar (or press **`F1`**) from anywhere in the app to open the guide for the exact subpage you are using.
 - Open **`docs/site/index.html`** in any browser for the searchable, interactive HTML studio handbook.
 
+### First steps
+
+1. **Start the studio.** Double-click `start.bat` (or run `.\start.ps1`). Turn your speakers down
+   before the first sound.
+2. **Hear a preset.** Open Demo Showcase & Audition and pick the acid preset: a pattern plays at
+   once, with its spectrum.
+3. **Shape the sound.** In VCV 2 Eurorack & VCO/VCF turn the filter cutoff; Shift+drag on a knob
+   turns it finely, double-click resets it.
+4. **Change the pattern.** In Sequencer, Drums & ADSR/LFO set steps on or off in the 64-step
+   sequencer and load a drum kit.
+5. **Keep it.** Patches save themselves; to get audio out, render a `.wav` in DJCraft Stem & WAV
+   Forge.
+
 ## Functions
 
 SynthCraft bundles **14 hierarchical workbenches (37 subpages)**:
@@ -29,6 +42,10 @@ SynthCraft bundles **14 hierarchical workbenches (37 subpages)**:
 All patches auto-save off the UI thread to `%LOCALAPPDATA%\synthcraft\synthcraft.db` with automatic pre-migration backups.
 
 ## Usage
+
+### In the window
+
+Press F1 on any subpage: the guide for exactly that subpage opens, with its CLI and MCP commands.
 
 ### CLI (`synthcraft-mcp`)
 ```powershell
@@ -58,3 +75,27 @@ Both `--automation-read-root` and `--automation-write-root` are required so exte
 ## Other Crafts
 
 SynthCraft is part of the `sandraschi` Pure-Rust ArtCraft ecosystem alongside `djcraft`, `soundcraft`, `musiccraft`, `logiccraft`, `packetcraft`, `graphcraft`, `robotcraft`, and `smbcraft`.
+
+- **DJCraft**: live tempo sync (`DJLink`), pads, deck routing and 48 kHz `.wav` stems, through
+  DJCraft's local `live.port`.
+- **SoundCraft and REAPER** load `SynthCraft.clap` as a plugin.
+- **VCV Rack 2** loads the `SynthCraft 2.0.0` module.
+- The other crafts listed exchange no data with SynthCraft yet (as of 2026-12-13).
+
+## Common Pitfalls & Safety
+
+- **Protect your ears and speakers.** Feedback patches, high resonance and FM can get loud fast.
+  Start with low volume and keep the brickwall limiter on the mastering bus.
+- **Plugins are other people's code.** Scanning and hosting CLAP plugins (`scan_clap_plugins`,
+  the CLAP HOST slot) loads them into SynthCraft; host only plugins you trust.
+- **Agents stay in their folders.** MCP mode needs both automation roots; rendered files and
+  imports stay inside them. Point the write root at an output folder.
+- **MIDI out reaches real instruments.** Notes and CC sent to a USB MIDI port play on connected
+  hardware.
+- **Your patches live in one database** (`%LOCALAPPDATA%\synthcraft\synthcraft.db`, with automatic
+  backups before migrations); back it up with your other music files.
+
+## Planned Extensions
+
+No roadmap file in this repo (as of 2026-12-13). The README and the browser handbook describe
+what is built in v0.6.0.
