@@ -277,7 +277,7 @@ fn render_organ_midi_depot(app: &mut SynthCraftApp, ui: &mut egui::Ui) {
             ui.add(
                 egui::TextEdit::singleline(&mut app.organ_midi_dir)
                     .desired_width(360.0)
-                    .hint_text(r"D:\Dev\repos\grandorgue-mcp\midi_depot"),
+                    .hint_text("Folder with organ .mid files"),
             );
             if ui.button("Scan Folder").clicked() {
                 let dir = PathBuf::from(app.organ_midi_dir.trim());

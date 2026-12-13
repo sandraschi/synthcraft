@@ -648,9 +648,10 @@ pub struct OrganMidiEntry {
     pub bytes: u64,
 }
 
-/// Default path to Sandra's local `grandorgue-mcp/midi_depot` Bach repertoire if present.
+/// Default organ MIDI repertoire folder: `SYNTHCRAFT_ORGAN_MIDI_DIR` when set, otherwise
+/// empty (the user picks a folder; scanning an empty path finds nothing).
 pub fn default_grandorgue_midi_dir() -> PathBuf {
-    PathBuf::from(r"D:\Dev\repos\grandorgue-mcp\midi_depot")
+    std::env::var_os("SYNTHCRAFT_ORGAN_MIDI_DIR").map_or_else(PathBuf::new, PathBuf::from)
 }
 
 /// Scan any directory for `.mid` / `.midi` organ repertoire files (ignoring macOS `._*` dotfiles).
