@@ -4,7 +4,7 @@
 
 ![The Genesis of SynthCraft](docs/assets/synthcraft_genesis_comic.jpg)
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/synthcraft/releases/download/v0.6.0/synthcraft-manual-v0.6.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/synthcraft/releases/download/v0.6.0/synthcraft-owners-manual-v0.6.0.pdf) with inline UI screenshots.
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/synthcraft/releases/download/v0.7.0/synthcraft-manual-v0.7.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/synthcraft/releases/download/v0.7.0/synthcraft-manual-v0.7.0.pdf) ([source files](docs/booklet/)).
 >
 > **Interactive Browser Handbook**: Open [`docs/site/index.html`](docs/site/index.html) in any browser for a searchable studio guide covering all **15 workbenches**, **39 subpages**, **129 presets**, **hardware lineage**, and **famous tracks**.
 >
