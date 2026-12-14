@@ -38,3 +38,6 @@ SynthCraft is dual-licensed under `MIT OR Apache-2.0` and authored by Sandra Sch
 - `docs/screenshots/02_sequencer_drums.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/screenshots/03_pipe_organ.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/screenshots/04_daylight_nextgen.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.7.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.7.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.7.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
