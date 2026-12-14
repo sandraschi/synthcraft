@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 - 2026-12-14
+
+Changes since v0.6.0 (commit subjects, newest first):
+
+- docs(help): HELP.md gets the seven Help Center sections
+- feat(sequencer): add original live step script and euclid rhythm commands
+- synthcraft: organ MIDI folder comes from SYNTHCRAFT_ORGAN_MIDI_DIR
+- docs(booklet): add parallel EPUB 3 Owner's Manual and prominent README links
+- docs(booklet): embed inline UI screenshots directly on explained workbench pages
+- docs(booklet): switch cover & back-cover subtitle to high-contrast #F1F5F9 on #101622
+- docs(booklet): typeset 22-page A5 Studio Owner's Manual natively with Storytold DesignCraft
+- docs(readme): streamline friendly root README (no leporello) and expand dedicated sub-README stack
+
 ## [Unreleased]
 
 ## [0.6.0] - 2026-12-07

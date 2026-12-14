@@ -1,3 +1,28 @@
+# SynthCraft v0.7.0
+
+Changes since v0.6.0:
+
+- docs(help): HELP.md gets the seven Help Center sections
+- feat(sequencer): add original live step script and euclid rhythm commands
+- synthcraft: organ MIDI folder comes from SYNTHCRAFT_ORGAN_MIDI_DIR
+- docs(booklet): add parallel EPUB 3 Owner's Manual and prominent README links
+- docs(booklet): embed inline UI screenshots directly on explained workbench pages
+- docs(booklet): switch cover & back-cover subtitle to high-contrast #F1F5F9 on #101622
+- docs(booklet): typeset 22-page A5 Studio Owner's Manual natively with Storytold DesignCraft
+- docs(readme): streamline friendly root README (no leporello) and expand dedicated sub-README stack
+
+## Install
+
+Download the per-user `synthcraft-0.7.0-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
+(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
+_Previous release notes, kept for reference (full history in CHANGELOG.md):_
+
 # SynthCraft 0.6.0 (2026-12-07)
 
 ## Highlights
