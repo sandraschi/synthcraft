@@ -68,7 +68,7 @@ fn refresh_state(st: &mut VcvBridgeUiState) {
                 st.modules.clear();
                 st.cables_count = 0;
                 st.status_line = format!(
-                    "Rack listening on :{} — add VCVBridge module to patch for live control",
+                    "Rack listening on :{} - add VCVBridge module to patch for live control",
                     vcv_bridge_port()
                 );
             }
