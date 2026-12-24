@@ -1,3 +1,21 @@
+# SynthCraft v0.8.0
+
+Changes since v0.7.0:
+
+- fix(mcp): negotiate protocolVersion on initialize instead of hardcoding 2026-07-28
+
+## Install
+
+Download the per-user `synthcraft-0.8.0-setup.exe` (no admin rights, adds a
+Start Menu entry and an uninstaller) or the plain `.exe` files below.
+`SHA256SUMS.txt` lists the checksums. The owner's manual is attached as PDF
+(print, A5) and EPUB (phone, tablet, e-reader). The exes are unsigned:
+Windows SmartScreen may ask, choose "More info" then "Run anyway".
+
+---
+
+_Previous release notes, kept for reference (full history in CHANGELOG.md):_
+
 # SynthCraft v0.7.0
 
 Changes since v0.6.0:

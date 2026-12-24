@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - 2026-12-24
+
+Changes since v0.7.0 (commit subjects, newest first):
+
+- fix(mcp): negotiate protocolVersion on initialize instead of hardcoding 2026-07-28
+
 ## 0.7.0 - 2026-12-14
 
 Changes since v0.6.0 (commit subjects, newest first):
