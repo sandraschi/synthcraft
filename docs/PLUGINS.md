@@ -1,6 +1,6 @@
 # Plugins: CLAP and VCV Rack
 
-Status: 2026-11-23. SynthCraft runs as a CLAP instrument plug-in and as a VCV Rack module. Both drive the same engine as the desktop app (`SynthRt`), so a patch sounds the same everywhere.
+Status: 2026-12-25. SynthCraft runs as a CLAP instrument plug-in and as a VCV Rack module. Both drive the same engine as the desktop app (`SynthRt`), so a patch sounds the same everywhere.
 
 ## What exists
 
@@ -9,8 +9,8 @@ Status: 2026-11-23. SynthCraft runs as a CLAP instrument plug-in and as a VCV Ra
 | Plug-in engine | `crates/synthcraft-core/src/plugin.rs` | Safe `PluginEngine`: notes, parameters by id, block processing, JSON state, bank loading | unit tests |
 | Parameter table | `crates/synthcraft-core/src/params.rs` | 25 parameters with stable ids, ranges, defaults; shared by every front end | unit tests |
 | C ABI | `crates/synthcraft-ffi` | `libsynthcraft_ffi` (static, shared, rlib) and `include/synthcraft.h` | Rust ABI tests, C smoke test with gcc |
-| CLAP plug-in | `crates/synthcraft-clap` | `synthcraft_clap.dll` to install as `SynthCraft.clap` | in-crate host simulation tests and `clap-validator` 0.4.1 (34 passed, 0 failed, 10 skipped) |
-| VCV Rack module | `rack/` | C++ module over the C ABI | compiled and linked against the Rack SDK 2.6.4 on Linux; not yet loaded in a running Rack |
+| CLAP plug-in | `crates/synthcraft-clap` | `synthcraft_clap.dll` to install as `SynthCraft.clap` | in-crate host simulation tests and `clap-validator` 0.4.1 (34 passed, 0 failed, 10 skipped, before the window was added); bounced in SoundCraft and opened in REAPER (0.5.0) |
+| VCV Rack module | `rack/` | C++ module over the C ABI | compiled and linked against the Rack SDK 2.6.4 on Linux; loaded in VCV Rack Free 2.6.6 on Windows (0.5.0) |
 
 The CLAP plug-in calls the Rust `PluginEngine` directly. The Rack module goes through the C ABI. Both sit on the same `PluginEngine` and `params` table, so they cannot drift apart.
 
@@ -69,7 +69,7 @@ just clap-install
 
 ### Sample banks in the plug-in
 
-There is no GUI yet, so there is no file dialog. Two ways to get a bank in:
+The plug-in window has no file dialog yet. Two ways to get a bank in:
 
 1. Set the environment variable `SYNTHCRAFT_BANK` to an `.sfz`, `.sf2`, `.wav` or folder path before starting the host. It loads when the plug-in is activated, unless the restored state already has a bank.
 2. Build the sound in the desktop app, then copy the bank path into a patch; the state keeps it.
@@ -80,9 +80,9 @@ Fetch free banks with `synthcraft-mcp fetch-bank <id>` (see `docs/SAMPLES_AND_M1
 
 `clap-validator` 0.4.1 reports 44 tests run: 34 passed, 0 failed, 10 skipped. The skipped tests are for features the plug-in does not have (GUI, preset discovery, tail, voice info and similar). Its first run found one real defect, a missing parameter-rescan request after a state load; that is fixed.
 
-Not verified: loading in a real DAW. `clap-validator` is strict about the ABI but it is not Bitwig or Reaper. Do that once and report problems.
+Since then (0.5.0) the plug-in has been bounced in SoundCraft and opened in REAPER. Not tried: other hosts, such as Bitwig.
 
-Known limits: embedded GUI is Windows-only (`CLAP_WINDOW_API_WIN32` + `egui-wgpu`) and has not yet been opened inside Reaper/Bitwig/SoundCraft since adding `CLAP_EXT_GUI`; no MPE, no per-note modulation, no preset discovery, no sequencer sync to host transport (the internal sequencer is not exposed to the host). True stereo output (voice spread, stereo chorus, decorrelated reverb) is implemented.
+Known limits: embedded GUI is Windows-only (`CLAP_WINDOW_API_WIN32` + `egui-wgpu`); MPE and per-note modulation work; no preset discovery, no sequencer sync to host transport (the internal sequencer is not exposed to the host). True stereo output (voice spread, stereo chorus, decorrelated reverb) is implemented.
 
 ## VCV Rack module
 
@@ -146,7 +146,7 @@ The workspace forbids `unsafe_code`. Two crates opt out because a C ABI cannot b
 
 ## What to do next
 
-1. Load `SynthCraft.clap` in a real host and a built `plugin.so`/`.dll` in a real Rack and report anything odd. These two checks are the biggest remaining unknowns.
-2. Ship `SynthCraft.clap` as a plain release asset beside the exes (no zip), and the Rack plugin as a `.vcvplugin` per platform from CI.
-3. A GUI for the CLAP plug-in (bank picker, patch browser) or a host-side bank parameter.
+1. Done in 0.5.0: `SynthCraft.clap` in SoundCraft and REAPER, `plugin.dll` in VCV Rack Free 2.6.6. Still open: other hosts, Linux and macOS.
+2. Ship `SynthCraft.clap` as a plain release asset beside the exes again (0.5.0 and 0.6.0 had it, 0.7.0 and 0.8.0 do not), and the Rack plugin as a `.vcvplugin` per platform from CI.
+3. A bank picker and patch browser in the CLAP plug-in window or a host-side bank parameter.
 4. Stereo engine output (the chorus and reverb are mono today), then MPE and a modulation matrix.

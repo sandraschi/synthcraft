@@ -1,6 +1,6 @@
-# SynthCraft -- Complete Feature Matrix (`v0.6.0`)
+# SynthCraft -- Complete Feature Matrix (`v0.8.0`)
 
-All capabilities below are implemented and verified by automated tests (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `[craft-floor] ok synthcraft`).
+Capabilities marked `Implemented` are verified by automated tests (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `[craft-floor] ok synthcraft`).
 
 | Capability | Status | Crate / Module |
 |---|---|---|
@@ -30,5 +30,8 @@ All capabilities below are implemented and verified by automated tests (`cargo t
 | WebAssembly AudioWorklet engine (`synthcraft_wasm.wasm` ~190 KB + `synthcraft-worklet.js`) | `Implemented` | `synthcraft-wasm` |
 | Bundled SQLite Persistence (`%LOCALAPPDATA%\synthcraft\synthcraft.db`), schema v2, backup before migration, quarantine, background saves | `Implemented` | `synthcraft-core::db`, `synthcraft-app::saver` |
 | Sampler: WAV, SFZ, SF2 banks, AI2 dual-layer Combi, 1988 12-bit DAC, free CC0 bank downloader | `Implemented` | `synthcraft-core::{sampler, banks}` |
-| CLI (`--json`) + Sandboxed MCP `2026-07-28` Server (`72` tools) + Antigravity SEP-1865 Dashboard (`ui://synthcraft/dashboard.html`) | `Implemented` | `synthcraft-mcp` |
-| Native `eframe`/`egui` 0.37 Studio (`15` Workbenches / `39` Subpages, 5 Skins, 4 Layouts, Contextual `? Guide`, WCAG AAA) | `Implemented` | `synthcraft-app` |
+| CLI (`--json`) + Sandboxed MCP `2026-07-28` Server (`74` tools) + Antigravity SEP-1865 Dashboard (`ui://synthcraft/dashboard.html`) | `Implemented` | `synthcraft-mcp` |
+| Native `eframe`/`egui` 0.37 Studio (`15` Workbenches / `39` Subpages, 5 Skins, 4 Layouts, Contextual `? Guide`, high-contrast light skin) | `Implemented` | `synthcraft-app` |
+| German user interface (workbench and subpage names only; panels, guides and messages are English) | `Partial` | `synthcraft-app::subapps` |
+| Neural DDSP with trained weights (today: six built-in instrument profiles, no trained model) | `Planned` | `synthcraft-core::neural_ddsp` |
+| Chat page connected to an AI model (today: a placeholder that points to the MCP tools) | `Planned` | `synthcraft-app::app` |

@@ -34,13 +34,14 @@ SynthCraft is dual-licensed under `MIT OR Apache-2.0` and authored by Sandra Sch
 - `docs/booklet/synthcraft-manual-v0.6.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-owners-manual-v0.6.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-owners-manual-v0.6.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
-- `docs/screenshots/01_eurorack_studio.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
-- `docs/screenshots/02_sequencer_drums.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
-- `docs/screenshots/03_pipe_organ.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
-- `docs/screenshots/04_daylight_nextgen.png` -- Screenshot of this app's own window, captured from the released build by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/01_eurorack_studio.png` -- Screenshot of this app's own window, drawn by the 0.8.0 app code in a test (audio not started) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/02_sequencer_drums.png` -- Screenshot of this app's own window, drawn by the 0.8.0 app code in a test (audio not started) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/03_pipe_organ.png` -- Screenshot of this app's own window, drawn by the 0.8.0 app code in a test (audio not started) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/screenshots/04_daylight_nextgen.png` -- Screenshot of this app's own window, drawn by the 0.8.0 app code in a test (audio not started) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.7.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.7.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.7.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.8.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.8.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.8.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/assets/synthcraft_genesis_comic.jpg` -- Comic strip made for this project by Sandra Schipal (`MIT OR Apache-2.0`).
