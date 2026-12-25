@@ -21,6 +21,9 @@ Changes since v0.6.0 (commit subjects, newest first):
 
 ## [Unreleased]
 
+### Fixed
+- The Claude Desktop bundle (`.mcpb`) now starts: it asks for a folder to read from and a folder to save to. The 0.8.0 bundle passed neither, so the server refused to start. A test now starts the server with the arguments of the manifest.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

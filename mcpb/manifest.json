@@ -1,8 +1,9 @@
 {
   "manifest_version": "0.2",
   "name": "synthcraft",
+  "display_name": "SynthCraft",
   "version": "__VERSION__",
-  "description": "Pure-Rust Modular DSP Synthesizer, 16-Step Acid Sequencer, Spectral Analyzer, CLAP 1.2.2 Plugin Bridge for SoundCraft, and BPM/Camelot Stem Forge for DJCraft",
+  "description": "Synthesizer studio for AI assistants: pick and shape sounds, write patterns, analyse the result and save it as WAV (74 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi/synthcraft"
@@ -13,7 +14,30 @@
     "entry_point": "synthcraft-mcp.exe",
     "mcp_config": {
       "command": "${__dirname}/synthcraft-mcp.exe",
-      "args": ["--mcp"]
+      "args": [
+        "--automation-read-root",
+        "${user_config.read_folder}",
+        "--automation-write-root",
+        "${user_config.write_folder}",
+        "--mcp"
+      ]
     }
+  },
+  "user_config": {
+    "read_folder": {
+      "type": "directory",
+      "title": "Folder to read from",
+      "description": "SynthCraft may only open samples, MIDI files and audio inside this folder.",
+      "required": true
+    },
+    "write_folder": {
+      "type": "directory",
+      "title": "Folder to save to",
+      "description": "SynthCraft may only save audio and other files inside this folder. It can be the same folder.",
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32"]
   }
 }
