@@ -2,7 +2,7 @@
 
 **A synthesizer studio for your desktop, written in pure Rust.** Pick one of 129 sounds and play it, patch your own from modules and cables, build a pattern in the sequencer, or pull the stops of a cathedral pipe organ. When you like it, save it as a `.wav`. No account needed.
 
-**[Download for Windows](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-0.8.0-setup.exe)** | [First steps](#quick-start) | [What works and what does not yet](#status)
+**[Download for Windows](https://github.com/sandraschi/synthcraft/releases/download/v0.8.1/synthcraft-0.8.1-setup.exe)** | [First steps](#quick-start) | [What works and what does not yet](#status)
 
 ![Rack with nine modules, coloured patch cables between them, preset selector and transport on top](docs/screenshots/01_eurorack_studio.png)
 
@@ -27,13 +27,13 @@ The sound engine is one library. The desktop app, a CLAP plug-in, a VCV Rack mod
 
 ## Install
 
-**Windows 10 or 11:** download [synthcraft-0.8.0-setup.exe](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-0.8.0-setup.exe) and run it. It needs no admin rights and adds a Start menu entry and an uninstaller. The file is not signed, so Windows may warn you: choose "More info", then "Run anyway".
+**Windows 10 or 11:** download [synthcraft-0.8.1-setup.exe](https://github.com/sandraschi/synthcraft/releases/download/v0.8.1/synthcraft-0.8.1-setup.exe) and run it. It needs no admin rights and adds a Start menu entry and an uninstaller. The file is not signed, so Windows may warn you: choose "More info", then "Run anyway".
 
-The [release page](https://github.com/sandraschi/synthcraft/releases/tag/v0.8.0) also has plain `.exe` files, a portable zip and checksums.
+The [release page](https://github.com/sandraschi/synthcraft/releases/tag/v0.8.1) also has plain `.exe` files, a portable zip, a Claude Desktop bundle (`.mcpb`) and checksums.
 
 **Linux and macOS:** no download yet. The automatic build compiles and tests SynthCraft on both, but nobody has tried the app there by hand. See [Build from source](#build-from-source).
 
-**As a plug-in in your music software:** the installer contains the app only. The ready-made Windows plug-in, [SynthCraft.clap](https://github.com/sandraschi/synthcraft/releases/download/v0.6.0/SynthCraft.clap), was last attached to version 0.6.0. Copy it to `%LOCALAPPDATA%\Programs\Common\CLAP`. The VCV Rack module has to be built from source. Details: [docs/PLUGINS.md](docs/PLUGINS.md).
+**As a plug-in in your music software:** the installer contains the app only. Download the Windows plug-in, [SynthCraft.clap](https://github.com/sandraschi/synthcraft/releases/download/v0.8.1/SynthCraft.clap), and copy it to `%LOCALAPPDATA%\Programs\Common\CLAP`. The VCV Rack module has to be built from source. Details: [docs/PLUGINS.md](docs/PLUGINS.md).
 
 > **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-manual-v0.8.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-manual-v0.8.0.pdf) ([source files](docs/booklet/)).
 
@@ -60,16 +60,16 @@ The [release page](https://github.com/sandraschi/synthcraft/releases/tag/v0.8.0)
 
 ## Status
 
-Version 0.8.0, checked on 25 December 2026: all 144 automatic tests pass. They render every preset and check that it sounds and stays within level, and they draw all 39 pages.
+Version 0.8.1, checked on 26 December 2026: all 144 automatic tests pass. They render every preset and check that it sounds and stays within level, and they draw all 39 pages.
 
 | Part | State |
 |---|---|
 | Desktop app on Windows | Works |
 | 129 presets | Work; loudness has not been evened out by ear |
-| CLAP plug-in | Works in SoundCraft, opened in REAPER; its own window is Windows only; not in the current download |
+| CLAP plug-in | Works in SoundCraft, opened in REAPER; its own window is Windows only |
 | VCV Rack module | Loaded in VCV Rack Free 2.6.6 on Windows; build it yourself |
 | Command line and MCP server | Work, 74 tools |
-| Claude Desktop bundle (`.mcpb`) | Fixed after 0.8.0 and in the next release; the 0.8.0 file does not start |
+| Claude Desktop bundle (`.mcpb`) | Works since 0.8.1; asks for a folder to read from and one to save to |
 | Chat page in the app | Placeholder, not connected to an AI model yet |
 | "Neural DDSP" page | Built-in instrument profiles, no trained model yet |
 | German | Page names in the sidebar only; everything else is English |

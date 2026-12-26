@@ -1,3 +1,21 @@
+# SynthCraft v0.8.1
+
+- **Claude Desktop bundle fixed.** The 0.8.0 bundle never started. This one does, and asks for two folders when you install it: one it may read from and one it may save to. Remove the old bundle first.
+- **The plug-in is back.** `SynthCraft.clap` (Windows) was missing from 0.7.0 and 0.8.0.
+- New README, current pictures and corrected documents. The sounds and the app are otherwise the same as in 0.8.0.
+
+## Install
+
+- **App:** download the per-user `synthcraft-0.8.1-setup.exe`. It needs no admin rights and adds a Start menu entry and an uninstaller. The plain `.exe` files and the portable zip work without installing.
+- **Plug-in:** copy `SynthCraft.clap` to `%LOCALAPPDATA%\Programs\Common\CLAP`, then rescan plug-ins in your music software.
+- **Claude Desktop:** open `synthcraft-v0.8.1.mcpb`.
+
+`SHA256SUMS.txt` lists the checksums. The files are not signed: Windows SmartScreen may ask, choose "More info", then "Run anyway". The owner's manual (PDF and EPUB) is with [release 0.8.0](https://github.com/sandraschi/synthcraft/releases/tag/v0.8.0) and still applies.
+
+---
+
+_Previous release notes, kept for reference (full history in CHANGELOG.md):_
+
 # SynthCraft v0.8.0
 
 Changes since v0.7.0:
@@ -14,7 +32,6 @@ Windows SmartScreen may ask, choose "More info" then "Run anyway".
 
 ---
 
-_Previous release notes, kept for reference (full history in CHANGELOG.md):_
 
 # SynthCraft v0.7.0
 
@@ -39,7 +56,6 @@ Windows SmartScreen may ask, choose "More info" then "Run anyway".
 
 ---
 
-_Previous release notes, kept for reference (full history in CHANGELOG.md):_
 
 # SynthCraft 0.6.0 (2026-12-07)
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.1 - 2026-12-26
+
+### Fixed
+- The Claude Desktop bundle (`.mcpb`) now starts: it asks for a folder to read from and a folder to save to. The 0.8.0 bundle passed neither, so the server refused to start. A test now starts the server with the arguments of the manifest.
+
+### Added
+- `SynthCraft.clap`, the plug-in for music software, is a download again (missing from 0.7.0 and 0.8.0).
+
+### Changed
+- README, HELP and docs: plain opening, download links, first steps, current pictures and corrected claims.
+
 ## 0.8.0 - 2026-12-24
 
 Changes since v0.7.0 (commit subjects, newest first):
@@ -20,9 +31,6 @@ Changes since v0.6.0 (commit subjects, newest first):
 - docs(readme): streamline friendly root README (no leporello) and expand dedicated sub-README stack
 
 ## [Unreleased]
-
-### Fixed
-- The Claude Desktop bundle (`.mcpb`) now starts: it asks for a folder to read from and a folder to save to. The 0.8.0 bundle passed neither, so the server refused to start. A test now starts the server with the arguments of the manifest.
 
 ## [0.6.0] - 2026-12-07
 

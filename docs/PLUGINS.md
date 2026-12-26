@@ -147,6 +147,6 @@ The workspace forbids `unsafe_code`. Two crates opt out because a C ABI cannot b
 ## What to do next
 
 1. Done in 0.5.0: `SynthCraft.clap` in SoundCraft and REAPER, `plugin.dll` in VCV Rack Free 2.6.6. Still open: other hosts, Linux and macOS.
-2. Ship `SynthCraft.clap` as a plain release asset beside the exes again (0.5.0 and 0.6.0 had it, 0.7.0 and 0.8.0 do not), and the Rack plugin as a `.vcvplugin` per platform from CI.
+2. Done in 0.8.1: `SynthCraft.clap` is a plain release asset again (`scripts/release.ps1` does not build it, add it by hand). Still open: the Rack plugin as a `.vcvplugin` per platform from CI.
 3. A bank picker and patch browser in the CLAP plug-in window or a host-side bank parameter.
 4. Stereo engine output (the chorus and reverb are mono today), then MPE and a modulation matrix.
