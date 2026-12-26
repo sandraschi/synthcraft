@@ -7,6 +7,7 @@
 
 ### Fixed
 - HELP and the CLI guide showed `load-drum-preset` with options it does not have.
+- `serde_json` 1.0.157 closes three security advisories, one of them a stack overflow on hostile JSON.
 
 ## 0.8.1 - 2026-12-26
 

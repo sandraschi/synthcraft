@@ -167,12 +167,13 @@ fn classify_layer(name: &str) -> u8 {
         || name.ends_with("-web")
         || name.ends_with("-ui")
         || name.ends_with("-ui-egui")
+        // A plug-in is a product with its own editor window, like an app.
+        || name.ends_with("-clap")
     {
         6
     } else if name.ends_with("-mcp")
         || name.ends_with("-cli")
         || name.ends_with("-ffi")
-        || name.ends_with("-clap")
     {
         5
     } else if name.ends_with("-core") {
