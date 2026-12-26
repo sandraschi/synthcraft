@@ -53,13 +53,14 @@ Press F1 on any subpage: the guide for exactly that subpage opens, with its CLI 
 synthcraft-mcp status --json
 synthcraft-mcp list-patches
 synthcraft-mcp set-sequencer-length --steps 64
-synthcraft-mcp load-drum-preset --preset berlin_techno --enabled true
+synthcraft-mcp load-drum-preset tr909_berlin_techno
 synthcraft-mcp run-genopatch --target-preset acid_squelch --apply true
 synthcraft-mcp set-perf-master --chord-enabled true --chord-mode DubMinor9 --master-enabled true
 synthcraft-mcp render-wav --path loop_128bpm_8A.wav --duration-ms 2000
+synthcraft-mcp export-dawproject --path session.dawproject --bars 8
 ```
 
-### MCP Server (`2026-07-28` stdio, 72 Tools)
+### MCP Server (`2026-07-28` stdio, 75 Tools)
 ```powershell
 synthcraft-mcp --mcp --automation-read-root D:\AudioIn --automation-write-root D:\AudioOut
 ```

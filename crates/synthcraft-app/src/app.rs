@@ -15,7 +15,7 @@ use std::sync::Arc;
 use synthcraft_core::midi::MidiEvent;
 use synthcraft_core::{
     default_db_path, export_clap_descriptor, export_djcraft_stem_manifest, midi_to_freq_hz,
-    write_wav_file, FilterMode, PcmProgram, SynthEngine, WaveformKind, APP_VERSION,
+    write_wav_file, Command, FilterMode, PcmProgram, SynthEngine, WaveformKind, APP_VERSION,
 };
 
 const ATTRIBUTION_MD: &str = include_str!("../../../ATTRIBUTION.md");
@@ -99,6 +99,8 @@ pub struct SynthCraftApp {
     // Workbench 5: DJCraft & WAV export
     pub djcraft_bars: usize,
     pub wav_export_path: String,
+    pub dawproject_path: String,
+    pub dawproject_audio: bool,
     pub djcraft_link_rx: synthcraft_core::DjcraftLinkReceiver,
     pub djcraft_link_sync: bool,
     pub djcraft_auto_camelot: bool,
@@ -248,6 +250,8 @@ impl SynthCraftApp {
             analysis_duration_ms: 250,
             djcraft_bars: 4,
             wav_export_path: "vienna_acid_303_128bpm_8A.wav".into(),
+            dawproject_path: "synthcraft.dawproject".into(),
+            dawproject_audio: true,
             djcraft_link_rx: synthcraft_core::DjcraftLinkReceiver::new(),
             djcraft_link_sync: false,
             djcraft_auto_camelot: false,
@@ -2032,6 +2036,11 @@ impl SynthCraftApp {
             });
         }
 
+        if self.subpage == 1 {
+            ui.add_space(6.0);
+            self.render_dawproject_export(ui);
+        }
+
         ui.add_space(6.0);
         let stem = export_djcraft_stem_manifest(
             self.engine.active_patch(),
@@ -2046,6 +2055,42 @@ impl SynthCraftApp {
                 .desired_width(f32::INFINITY)
                 .desired_rows(14),
         );
+    }
+
+    /// Session export for other DAWs. The length is the `Loop Bars` slider above it.
+    fn render_dawproject_export(&mut self, ui: &mut egui::Ui) {
+        ui.group(|ui| {
+            ui.strong("Export a DAW session (.dawproject)");
+            ui.label("Tempo, synth notes and drum notes on separate tracks. The note tracks have no instrument: pick one in your DAW.");
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label("File:");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.dawproject_path).desired_width(300.0),
+                )
+                .labelled_by(label.id);
+                ui.checkbox(&mut self.dawproject_audio, "Include rendered audio");
+                if ui.button("Export .dawproject").clicked() {
+                    let result = Command::ExportDawproject {
+                        output_path: self.dawproject_path.clone(),
+                        bars: self.djcraft_bars,
+                        include_audio: self.dawproject_audio,
+                    }
+                    .dispatch(&mut self.engine);
+                    self.status_line = match result {
+                        Ok(v) => {
+                            let notes: Vec<&str> = v["export"]["warnings"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(serde_json::Value::as_str)
+                                .collect();
+                            format!("Exported {}. {}", self.dawproject_path, notes.join(". "))
+                        }
+                        Err(e) => format!("DAW session export failed: {e}"),
+                    };
+                }
+            });
+        });
     }
 
     fn render_chat(&mut self, ui: &mut egui::Ui) {

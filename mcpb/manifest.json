@@ -3,7 +3,7 @@
   "name": "synthcraft",
   "display_name": "SynthCraft",
   "version": "__VERSION__",
-  "description": "Synthesizer studio for AI assistants: pick and shape sounds, write patterns, analyse the result and save it as WAV (74 tools).",
+  "description": "Synthesizer studio for AI assistants: pick and shape sounds, write patterns, analyse the result and save it as WAV (75 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi/synthcraft"

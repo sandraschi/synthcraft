@@ -68,7 +68,8 @@ Version 0.8.1, checked on 26 December 2026: all 144 automatic tests pass. They r
 | 129 presets | Work; loudness has not been evened out by ear |
 | CLAP plug-in | Works in SoundCraft, opened in REAPER; its own window is Windows only |
 | VCV Rack module | Loaded in VCV Rack Free 2.6.6 on Windows; build it yourself |
-| Command line and MCP server | Work, 74 tools |
+| Command line and MCP server | Work, 75 tools |
+| DAW session export (`.dawproject`) | New after 0.8.1; valid against the official schema, not yet opened in a DAW |
 | Claude Desktop bundle (`.mcpb`) | Works since 0.8.1; asks for a folder to read from and one to save to |
 | Chat page in the app | Placeholder, not connected to an AI model yet |
 | "Neural DDSP" page | Built-in instrument profiles, no trained model yet |
@@ -117,7 +118,7 @@ The searchable handbook is one file: after cloning, open [`docs/site/index.html`
 | **Complete Feature Matrix & Crate Map** | [`docs/FEATURE_MATRIX.md`](docs/FEATURE_MATRIX.md) |
 | **What is under the hood, in detail** | [`docs/BACKGROUND.md`](docs/BACKGROUND.md) |
 | **Synth Provenance, History & Famous Tracks** | [`docs/SYNTH_LINEAGE.md`](docs/SYNTH_LINEAGE.md) |
-| **CLI & 74 MCP `2026-07-28` Tools** | [`docs/CLI_AND_MCP.md`](docs/CLI_AND_MCP.md) |
+| **CLI & 75 MCP `2026-07-28` Tools** | [`docs/CLI_AND_MCP.md`](docs/CLI_AND_MCP.md) |
 | **CLAP `1.2.2`, VCV Rack 2 & WASM Plug-ins** | [`docs/PLUGINS.md`](docs/PLUGINS.md) |
 | **Cathedral Pipe Organ & GrandOrgue Bach MIDI** | [`docs/workbenches/15_pipe_organ.md`](docs/workbenches/15_pipe_organ.md) |
 | **Sample Banks (WAV/SFZ/SF2) & 1990 PCM** | [`docs/SAMPLES_AND_M1.md`](docs/SAMPLES_AND_M1.md) |
@@ -142,7 +143,7 @@ You need [Rust](https://rustup.rs) (stable). On Linux, install the packages list
 cargo build --release -p synthcraft-clap
 just clap-install
 
-# Run CLI or sandboxed 74-tool MCP 2026-07-28 server
+# Run CLI or sandboxed 75-tool MCP 2026-07-28 server
 cargo run -p synthcraft-mcp -- status --json
 cargo run -p synthcraft-mcp -- --automation-read-root D:\AudioIn --automation-write-root D:\AudioOut mcp
 ```

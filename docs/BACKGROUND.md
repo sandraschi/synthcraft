@@ -18,7 +18,7 @@ The plug-in, plug-in host, C interface and browser crates need some `unsafe` cod
 2. **Native CLAP `1.2.2` DAW Plugin (`SynthCraft.clap`)** -- Plugin ID `dev.sandraschi.synthcraft`, embedded hardware UI (`CLAP_EXT_GUI`, Windows only), full MPE & per-note Poly-Mod, bounced in **SoundCraft** and opened in **REAPER** (November 2026).
 3. **Native VCV Rack 2 Module (`SynthCraft 2.0.0`) & Live HTTP Bridge** -- Compiled C++/FFI `plugin.dll` (Rack SDK `2.6.6`, live-loaded in VCV Rack Free `2.6.6`) plus live VCV Rack 2 bridge control.
 4. **Live DJCraft Bridge (`DJLink` / `DJPD` / `DJFX`)** -- Tempo/Camelot sync, live pad triggers, stereo vocal/deck routing into the 16-Band Vocoder and Granular Cloud, and 1-click `.wav` stem forging.
-5. **CLI & Sandboxed MCP `2026-07-28` Server (`synthcraft-mcp`)** -- **74 automation tools** + Antigravity SEP-1865 interactive dashboard (`ui://synthcraft/dashboard.html`).
+5. **CLI & Sandboxed MCP `2026-07-28` Server (`synthcraft-mcp`)** -- **75 automation tools** + Antigravity SEP-1865 interactive dashboard (`ui://synthcraft/dashboard.html`).
 
 There is also a WebAssembly build for the browser, see [crates/synthcraft-wasm](../crates/synthcraft-wasm/README.md).
 

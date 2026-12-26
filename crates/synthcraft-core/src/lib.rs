@@ -10,6 +10,7 @@ pub mod arp;
 pub mod banks;
 pub mod chord_mem;
 pub mod clap_host;
+pub mod dawproject;
 #[cfg(feature = "sqlite")]
 pub mod db;
 pub mod djcraft_bridge;
@@ -54,6 +55,7 @@ pub use analog_simd::{
 pub use arp::{ArpMode, ArpParams};
 pub use chord_mem::{ChordMemoryParams, ChordMode, ScaleLock};
 pub use clap_host::{ClapHostConfig, ClapParamInfo, ClapPluginInfo, ExternalClapProcessor};
+pub use dawproject::{write_dawproject_file, DawprojectReport};
 #[cfg(feature = "sqlite")]
 pub use db::{default_db_path, load_from_db, save_to_db};
 pub use djcraft_bridge::{
@@ -692,6 +694,13 @@ pub enum Command {
         bars: usize,
         output_path: Option<String>,
     },
+    /// Write `bars` bars of the sequencer and drums as a `.dawproject` session for other DAWs,
+    /// with a stereo render of the pattern when `include_audio` is set.
+    ExportDawproject {
+        output_path: String,
+        bars: usize,
+        include_audio: bool,
+    },
     LoadPcmProgram {
         program: String,
         mix: f32,
@@ -1168,6 +1177,15 @@ impl Command {
                     manifest["wav_frames"] = json!(frames);
                 }
                 Ok(manifest)
+            }
+            Self::ExportDawproject {
+                output_path,
+                bars,
+                include_audio,
+            } => {
+                let report =
+                    write_dawproject_file(engine, Path::new(output_path), *bars, *include_audio)?;
+                Ok(json!({ "written_dawproject": output_path, "export": report }))
             }
             Self::SetPatchParam { param, value } => {
                 let v = edit::set_patch_param(engine.active_patch_mut(), param, *value)?;

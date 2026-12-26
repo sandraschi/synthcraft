@@ -24,13 +24,14 @@ Capabilities marked `Implemented` are verified by automated tests (`cargo test -
 | 16-Stop Cathedral Pipe Organ Console (3 divisions, 8 pistons, couplers, Swell/Crescendo, chiff, wind sag, 5 temperaments) + GrandOrgue Bach MIDI Depot | `Implemented` | `synthcraft-core::pipe_organ`, `synthcraft-app::pipe_organ_ui` |
 | Pocket 6-Op FM Hardware Companion Librarian (CC map, SysEx dump inspect, sample plan, bank validation & SFZ export) | `Implemented` | `synthcraft-core::pocket_6op`, `docs/POCKET_FM_SETUP.md` |
 | Live VCV Rack 2 HTTP Bridge Client, Workbench 1 UI & 6 MCP Tools | `Implemented` | `synthcraft-core::vcv_bridge`, `synthcraft-app::vcv_bridge_ui` |
+| DAW session export (`.dawproject`: tempo, synth and drum note tracks, stereo render) | `Implemented; schema-valid, not yet opened in a DAW` | `synthcraft-core::dawproject` |
 | Live Audio (`cpal`), Hardware MIDI Input AND MIDI Output (`midir`) | `Implemented` | `synthcraft-core::rt`, `synthcraft-app::{audio_io, midi_io}` |
 | CLAP `1.2.2` instrument plug-in (`SynthCraft.clap` with `CLAP_EXT_GUI`, MPE & Poly-Mod, cross-platform CI clean) | `Implemented; live-verified in SoundCraft & REAPER` | `synthcraft-clap`, `synthcraft-core::plugin` |
 | VCV Rack 2 module (`SynthCraft 2.0.0`, polyphonic V/Oct, gate, CV inputs, bank loading, context menus) over C ABI | `Implemented; live-loaded in VCV Rack Free 2.6.6 (Win x64)` | `rack/`, `synthcraft-ffi` |
 | WebAssembly AudioWorklet engine (`synthcraft_wasm.wasm` ~190 KB + `synthcraft-worklet.js`) | `Implemented` | `synthcraft-wasm` |
 | Bundled SQLite Persistence (`%LOCALAPPDATA%\synthcraft\synthcraft.db`), schema v2, backup before migration, quarantine, background saves | `Implemented` | `synthcraft-core::db`, `synthcraft-app::saver` |
 | Sampler: WAV, SFZ, SF2 banks, AI2 dual-layer Combi, 1988 12-bit DAC, free CC0 bank downloader | `Implemented` | `synthcraft-core::{sampler, banks}` |
-| CLI (`--json`) + Sandboxed MCP `2026-07-28` Server (`74` tools) + Antigravity SEP-1865 Dashboard (`ui://synthcraft/dashboard.html`) | `Implemented` | `synthcraft-mcp` |
+| CLI (`--json`) + Sandboxed MCP `2026-07-28` Server (`75` tools) + Antigravity SEP-1865 Dashboard (`ui://synthcraft/dashboard.html`) | `Implemented` | `synthcraft-mcp` |
 | Native `eframe`/`egui` 0.37 Studio (`15` Workbenches / `39` Subpages, 5 Skins, 4 Layouts, Contextual `? Guide`, high-contrast light skin) | `Implemented` | `synthcraft-app` |
 | German user interface (workbench and subpage names only; panels, guides and messages are English) | `Partial` | `synthcraft-app::subapps` |
 | Neural DDSP with trained weights (today: six built-in instrument profiles, no trained model) | `Planned` | `synthcraft-core::neural_ddsp` |

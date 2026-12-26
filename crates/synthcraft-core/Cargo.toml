@@ -12,11 +12,13 @@ default = ["sqlite"]
 sqlite = ["dep:rusqlite"]
 
 [dependencies]
+quick-xml.workspace = true
 rusqlite = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
 thiserror.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

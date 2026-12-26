@@ -50,3 +50,17 @@ Turns whatever you have sculpted in SynthCraft -- a 4-bar acid bassline, a 64-st
 ```powershell
 synthcraft-mcp render-wav --path loop_128bpm_8A.wav --duration-ms 2000
 ```
+
+### DAW Session Export (`.dawproject`)
+
+Writes the pattern as a session other DAWs can import: the tempo, the synth sequencer as notes, the drum machine as General MIDI notes, and a stereo 24-bit render on its own track. Set the length with **Loop Bars**, then click **Export .dawproject**.
+
+- The note tracks have no instrument. Pick one in the DAW; the rendered track is there so you hear the original. Mute it once your own instrument plays.
+- Slides come out as legato notes without the glide, and microtuning is not written. The export lists both as warnings.
+- `SynthCraft.clap` is not inserted for you, because the plug-in state file this needs is not publicly specified.
+- Checked against the official DAWproject 1.0 schema. Not yet opened in a DAW: Cubase, Bitwig Studio and Studio One read the format, but none of them was available to test.
+
+```powershell
+synthcraft-mcp export-dawproject --path session.dawproject --bars 8
+synthcraft-mcp export-dawproject --path notes_only.dawproject --bars 8 --no-audio
+```

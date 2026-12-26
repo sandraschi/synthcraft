@@ -96,6 +96,26 @@ fn render_outside_the_write_root_is_refused_and_inside_works() {
 }
 
 #[test]
+fn dawproject_outside_the_write_root_is_refused_and_inside_works() {
+    let base = dir("dawproject");
+    let outside = base.join("elsewhere.dawproject");
+    let req = |p: &Path| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"export_dawproject","arguments":{{"output_path":{},"bars":1}}}}}}"#,
+            serde_json::to_string(&p.to_string_lossy()).unwrap_or_default()
+        )
+    };
+    let resp = call(&base, &req(&outside));
+    assert!(resp.contains("write access denied"), "{resp}");
+    assert!(!outside.exists());
+
+    let inside = base.join("out").join("ok.dawproject");
+    let resp = call(&base, &req(&inside));
+    assert!(resp.contains("\"isError\":false"), "{resp}");
+    assert!(inside.exists());
+}
+
+#[test]
 fn sampler_bank_outside_the_read_root_is_refused() {
     let base = dir("bank");
     let line = format!(

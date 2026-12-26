@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Export a pattern as a `.dawproject` session for other DAWs: tempo, synth notes, General MIDI drum notes and a stereo 24-bit render. In the app on **DJCraft Stem & WAV Forge**, as `synthcraft-mcp export-dawproject`, and as the MCP tool `export_dawproject` (75 tools). Valid against the official DAWproject 1.0 schema; not yet opened in a DAW.
+
+### Fixed
+- HELP and the CLI guide showed `load-drum-preset` with options it does not have.
+
 ## 0.8.1 - 2026-12-26
 
 ### Fixed

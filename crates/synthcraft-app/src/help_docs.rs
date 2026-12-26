@@ -395,7 +395,7 @@ fn render_cli_mcp_reference(ui: &mut egui::Ui) {
                     ("set_fm6_unison / set_studio_fx / set_physical_wdf", "set-fm6-unison / set-studio-fx / set-physical-wdf", "Workbench 12: 6-Op Thru-Zero FM, 16-Voice Unison, OTT/IR/Shimmer/Tape FX, 2D FDTD & 8x WDF"),
                     ("set_ddsp_timbre", "set-ddsp-timbre", "Workbench 13: Neural DDSP Timbre Transfer (Violin, Flute, Sax, Cello, Trumpet, Choir)"),
                     ("set_perf_master", "set-perf-master", "Workbench 14: Chord Memory, Scale Lock, 16-Band Vocoder, 8-Scene XY Morph & Mastering Bus"),
-                    ("synthesize_preview / analyze_spectrum / render_wav_file / export_clap_manifest / export_djcraft_stem / export_wasm_bundle", "preview / analyze-spectrum / render-wav / export-clap / export-djcraft-stem / export-wasm-bundle", "Offline audio preview, 32-band DFT analysis, 48 kHz WAV export, CLAP/DJCraft/WASM bridges"),
+                    ("synthesize_preview / analyze_spectrum / render_wav_file / export_clap_manifest / export_djcraft_stem / export_dawproject / export_wasm_bundle", "preview / analyze-spectrum / render-wav / export-clap / export-djcraft-stem / export-dawproject / export-wasm-bundle", "Offline audio preview, 32-band DFT analysis, 48 kHz WAV export, DAW session export, CLAP/DJCraft/WASM bridges"),
                 ] {
                     ui.monospace(tool);
                     ui.monospace(cli);

@@ -147,6 +147,16 @@ pub enum CliSub {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Export the sequencer and drum pattern as a .dawproject session for other DAWs
+    ExportDawproject {
+        #[arg(long, default_value = "synthcraft.dawproject")]
+        path: String,
+        #[arg(long, default_value_t = 4)]
+        bars: usize,
+        /// Notes only, without the rendered audio track
+        #[arg(long)]
+        no_audio: bool,
+    },
     /// Load a 1990-style PCM sample program (m1_00_universe, m1_01_piano16, m1_17_organ2, ...)
     LoadM1 {
         #[arg(long, default_value = "m1_01_piano16")]
@@ -732,6 +742,15 @@ fn run_cli_subcommand(
             bars,
             output_path: output,
         },
+        CliSub::ExportDawproject {
+            path,
+            bars,
+            no_audio,
+        } => Command::ExportDawproject {
+            output_path: path,
+            bars,
+            include_audio: !no_audio,
+        },
         CliSub::LoadM1 { program, mix } => Command::LoadPcmProgram { program, mix },
         CliSub::SetExtremeDsp { mode, morph } => Command::SetExtremeDsp { mode, morph },
         CliSub::LoadMidiClip { clip_id } => Command::LoadMidiDepotClip { clip_id },
@@ -1287,6 +1306,18 @@ fn enforce_command(
                 None => None,
             },
         },
+        Command::ExportDawproject {
+            output_path,
+            bars,
+            include_audio,
+        } => Command::ExportDawproject {
+            output_path: policy
+                .check_write(&output_path)?
+                .to_string_lossy()
+                .into_owned(),
+            bars,
+            include_audio,
+        },
         Command::ExportMidiFile {
             clip_id,
             output_path,
@@ -1650,6 +1681,27 @@ pub fn handle_mcp_request(
                         .map(str::to_string);
                     enforce_command(Command::ExportDjcraftStem { bars, output_path }, policy)
                         .and_then(|c| c.dispatch(engine))
+                }
+                "export_dawproject" => {
+                    let output_path = args
+                        .get("output_path")
+                        .and_then(Value::as_str)
+                        .unwrap_or("synthcraft.dawproject")
+                        .to_string();
+                    let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
+                    let include_audio = args
+                        .get("include_audio")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true);
+                    enforce_command(
+                        Command::ExportDawproject {
+                            output_path,
+                            bars,
+                            include_audio,
+                        },
+                        policy,
+                    )
+                    .and_then(|c| c.dispatch(engine))
                 }
                 "load_pcm_program" => {
                     let program = args
@@ -2373,6 +2425,7 @@ fn mcp_tools_schema() -> Value {
         { "name": "render_wav_file", "description": "Render the active patch to a 16-bit RIFF PCM .wav file on disk for SoundCraft or DJCraft.", "inputSchema": { "type": "object", "properties": { "output_path": { "type": "string" }, "duration_ms": { "type": "integer" } }, "required": ["output_path"] } },
         { "name": "export_clap_manifest", "description": "Export CLAP 1.2.2 plugin descriptor (dev.sandraschi.synthcraft) and polyphonic parameter automation table for SoundCraft.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "export_djcraft_stem", "description": "Export BPM-locked, Camelot-keyed loop/stem metadata and bar-grid cue points for DJCraft. With output_path (inside the write root) the mono loop is also rendered to a WAV at the engine sample rate.", "inputSchema": { "type": "object", "properties": { "bars": { "type": "integer" }, "output_path": { "type": "string" } } } },
+        { "name": "export_dawproject", "description": "Export the active patch's sequencer and drum pattern as a .dawproject session (open DAW exchange format): tempo, a synth note track, a General MIDI drum note track and, unless include_audio is false, a stereo render. output_path must end in .dawproject and be inside the write root; bars is 1 to 32. The result lists warnings for what the format cannot carry.", "inputSchema": { "type": "object", "properties": { "output_path": { "type": "string" }, "bars": { "type": "integer" }, "include_audio": { "type": "boolean" } }, "required": ["output_path"] } },
         { "name": "load_pcm_program", "description": "Layer a 1990-style PCM sample program (m1_00_universe, m1_01_piano16, m1_11_fretless, m1_12_slapbass, m1_17_organ2, m1_24_panflute, m1_36_choir, m1_48_orchhit, or off).", "inputSchema": { "type": "object", "properties": { "program": { "type": "string" }, "mix": { "type": "number" } }, "required": ["program"] } },
         { "name": "set_extreme_dsp", "description": "Activate an Extreme Modern DSP generator (off, karplus_strong_pluck, granular_cloud, wavetable_morph, west_coast_wavefolder, phase_distortion_cz, modal_struck_bar).", "inputSchema": { "type": "object", "properties": { "mode": { "type": "string" }, "morph": { "type": "number" } }, "required": ["mode"] } },
         { "name": "set_sampler_bank", "description": "Load a sample bank into the active patch: an .sf2 (add #N for preset N), .sfz, .wav or a folder of wavs named by note. Must be inside the read root. Omit bank to unload.", "inputSchema": { "type": "object", "properties": { "bank": { "type": "string" }, "mix": { "type": "number" } } } },
@@ -2753,7 +2806,7 @@ mod tests {
             .as_array()
             .map(Vec::len)
             .unwrap_or(0);
-        assert_eq!(tools, 74);
+        assert_eq!(tools, 75);
         let _ = std::fs::remove_file(&db);
     }
 
