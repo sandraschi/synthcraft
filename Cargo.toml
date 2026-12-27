@@ -19,6 +19,8 @@ authors = ["Sandra Schipal <sandra@sandraschi.dev>"]
 repository = "https://github.com/sandraschi/synthcraft"
 
 [workspace.dependencies]
+craft-biz = { git = "https://github.com/sandraschi/craft-biz", rev = "77987aa97cf5a4dc7d3ab3f161d831f000d252b4" }
+craft-mcp-connect = { git = "https://github.com/sandraschi/craft-biz", rev = "77987aa97cf5a4dc7d3ab3f161d831f000d252b4" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"

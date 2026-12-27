@@ -4,13 +4,15 @@
 
 mod fetch;
 mod mcp_app;
+mod mcp_host;
 
 use clap::{Parser, Subcommand};
+use craft_biz::mcp::ParamCheck;
+use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupOptions};
 use serde_json::{json, Value};
-use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use synthcraft_core::sandbox::PathPolicy;
-use synthcraft_core::{default_db_path, Command, SynthEngine, APP_VERSION};
+use synthcraft_core::{default_db_path, Command, SynthEngine};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -31,6 +33,34 @@ pub struct Cli {
     #[arg(long, global = true, default_value_t = false)]
     pub mcp: bool,
 
+    /// Compact Core tool mode (9 core tools + find_commands/describe_command/call_command/batch)
+    #[arg(long, global = true, default_value_t = false)]
+    pub compact: bool,
+
+    /// List all 75 tools explicitly (overrides SYNTHCRAFT_MCP_COMPACT)
+    #[arg(long, global = true, default_value_t = false)]
+    pub all_tools: bool,
+
+    /// Include structuredContent on every MCP tool reply
+    #[arg(long, global = true, default_value_t = false)]
+    pub structured: bool,
+
+    /// MCP argument validation level: off (default), warn, or strict
+    #[arg(long, global = true, default_value = "off")]
+    pub param_check: String,
+
+    /// Serve MCP Streamable HTTP on loopback HOST:PORT (e.g. 127.0.0.1:8765)
+    #[arg(long, global = true)]
+    pub http: Option<String>,
+
+    /// Write Streamable HTTP {url, token, pid} metadata JSON to PATH (required for generated tokens)
+    #[arg(long, global = true)]
+    pub http_info_file: Option<PathBuf>,
+
+    /// Read explicit Streamable HTTP Bearer token from PATH (or set SYNTHCRAFT_MCP_TOKEN)
+    #[arg(long, global = true)]
+    pub http_token_file: Option<PathBuf>,
+
     /// Directory an agent may read from (repeatable). Required for the MCP server.
     #[arg(long = "automation-read-root", global = true)]
     pub automation_read_roots: Vec<PathBuf>,
@@ -44,9 +74,31 @@ pub struct Cli {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum McpAction {
+    /// Atomically configure installed AI clients (Antigravity, Claude, Cursor, OpenCode, Codex, ...)
+    Setup {
+        /// Preview changes without writing any client config file
+        #[arg(long)]
+        dry_run: bool,
+        /// Target only one client (antigravity, claude-desktop, claude-code, cursor, opencode, codex, gemini, windsurf, vscode, copilot, zed)
+        #[arg(long)]
+        client: Option<String>,
+        /// Overwrite existing custom entries
+        #[arg(long)]
+        force: bool,
+        /// Remove managed SynthCraft entries instead of adding them
+        #[arg(long)]
+        remove: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 pub enum CliSub {
-    /// Run MCP 2026-07-28 JSON-RPC server on stdio
-    Mcp,
+    /// Run MCP 2026-07-28 JSON-RPC server (stdio or --http) or `mcp setup` to configure AI clients
+    Mcp {
+        #[command(subcommand)]
+        action: Option<McpAction>,
+    },
     /// List the free sample banks that `fetch-bank` can download
     ListBanks,
     /// Download a free sample bank (checksum verified, SFZ generated) into a folder
@@ -620,8 +672,153 @@ fn main() {
     }
 }
 
+fn build_mcp_config(cli: &Cli) -> Result<mcp_host::McpRunConfig, String> {
+    let param_check = ParamCheck::parse(&cli.param_check)?;
+    Ok(mcp_host::McpRunConfig {
+        compact: cli.compact,
+        all_tools: cli.all_tools,
+        structured: cli.structured,
+        param_check,
+        http_bind: cli.http.clone(),
+        http_info_file: cli.http_info_file.clone(),
+        http_token_file: cli.http_token_file.clone(),
+    })
+}
+
+fn run_mcp_setup(
+    cli: &Cli,
+    dry_run: bool,
+    client: Option<String>,
+    force: bool,
+    remove: bool,
+) -> Result<(), String> {
+    let filter = match client {
+        Some(ref c) => Some(ClientKind::parse(c)?),
+        None => None,
+    };
+    let exe = std::env::current_exe()
+        .map(|p| craft_biz::confine::plain(p).display().to_string())
+        .unwrap_or_else(|_| "synthcraft-mcp".to_string());
+    let mut args = Vec::new();
+    for root in &cli.automation_read_roots {
+        args.push("--automation-read-root".to_string());
+        args.push(root.display().to_string());
+    }
+    for root in &cli.automation_write_roots {
+        args.push("--automation-write-root".to_string());
+        args.push(root.display().to_string());
+    }
+    args.push("--mcp".to_string());
+    if cli.compact {
+        args.push("--compact".to_string());
+    }
+    let entry = ServerEntry {
+        server_name: "synthcraft".to_string(),
+        command: exe,
+        args,
+    };
+    let opts = SetupOptions {
+        dry_run,
+        force,
+        remove,
+    };
+    let mut report = Vec::new();
+    for res in run_setup(&entry, filter, &opts) {
+        match res {
+            Ok(out) => report.push(json!({
+                "server": entry.server_name,
+                "client": out.client,
+                "config_path": out.config_path,
+                "action": out.action,
+                "detail": out.detail,
+            })),
+            Err(err) => report.push(json!({
+                "server": entry.server_name,
+                "error": err,
+            })),
+        }
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json!({ "dry_run": dry_run, "results": report }))
+            .unwrap_or_default()
+    );
+    Ok(())
+}
+
 fn real_main() {
     let cli = Cli::parse();
+
+    if let Some(CliSub::Mcp {
+        action:
+            Some(McpAction::Setup {
+                dry_run,
+                client,
+                force,
+                remove,
+            }),
+    }) = &cli.subcommand
+    {
+        if cli.mcp || cli.http.is_some() {
+            eprintln!("error: --mcp and --http cannot be combined with `mcp setup`");
+            std::process::exit(2);
+        }
+        if let Err(e) = run_mcp_setup(&cli, *dry_run, client.clone(), *force, *remove) {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    let wants_mcp = cli.mcp
+        || cli.http.is_some()
+        || matches!(cli.subcommand, Some(CliSub::Mcp { action: None }));
+    if wants_mcp {
+        if !matches!(cli.subcommand, None | Some(CliSub::Mcp { action: None })) {
+            eprintln!(
+                "error: --mcp and --http cannot be combined with a CLI subcommand (use `synthcraft-mcp mcp` or omit the subcommand)"
+            );
+            std::process::exit(2);
+        }
+        let policy = match PathPolicy::new(&cli.automation_read_roots, &cli.automation_write_roots)
+        {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(2);
+            }
+        };
+        if !policy.is_complete() {
+            eprintln!(
+                "error: the MCP server refuses to start without --automation-read-root and --automation-write-root (AGENTS rule 18). It can only read and write below those folders."
+            );
+            std::process::exit(2);
+        }
+        let cfg = match build_mcp_config(&cli) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(2);
+            }
+        };
+        let db_path = cli.db.unwrap_or_else(default_db_path);
+        let engine = match SynthEngine::open_or_seed(&db_path) {
+            Ok(e) => e,
+            Err(e) => {
+                eprintln!("error: cannot open database {}: {e}", db_path.display());
+                std::process::exit(1);
+            }
+        };
+        for w in &engine.load_warnings {
+            eprintln!("warning: {w}");
+        }
+        if let Err(e) = mcp_host::run_mcp(engine, db_path, policy, cfg) {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     let db_path = cli.db.unwrap_or_else(default_db_path);
     let mut engine = match SynthEngine::open_or_seed(&db_path) {
         Ok(e) => e,
@@ -640,17 +837,6 @@ fn real_main() {
             std::process::exit(2);
         }
     };
-
-    if cli.mcp || matches!(cli.subcommand, Some(CliSub::Mcp)) {
-        if !policy.is_complete() {
-            eprintln!(
-                "error: the MCP server refuses to start without --automation-read-root and --automation-write-root (AGENTS rule 18). It can only read and write below those folders."
-            );
-            std::process::exit(2);
-        }
-        run_mcp_stdio(&mut engine, &db_path, &policy);
-        return;
-    }
 
     let sub = cli.subcommand.unwrap_or(CliSub::Status);
     run_cli_subcommand(sub, cli.json, &mut engine, &db_path, &policy);
@@ -675,7 +861,7 @@ fn run_cli_subcommand(
     }
     let cmd = match sub {
         CliSub::ListBanks | CliSub::FetchBank { .. } => Command::Status,
-        CliSub::Mcp | CliSub::Status => Command::Status,
+        CliSub::Mcp { .. } | CliSub::Status => Command::Status,
         CliSub::Summary => Command::Summary,
         CliSub::ListPatches => Command::ListPatches,
         CliSub::LoadPatch { id } => Command::LoadPatch { patch_id: id },
@@ -1270,16 +1456,18 @@ fn run_cli_subcommand(
 
 /// Save only when the command changed something, so read-only calls never write and a
 /// long-lived server does not overwrite edits made elsewhere with a stale snapshot.
-fn save_if_changed(
+/// Returns `Ok(true)` when state changed and was saved, or `Ok(false)` when unchanged.
+pub(crate) fn save_if_changed(
     engine: &SynthEngine,
     before: &str,
     db_path: &Path,
-) -> Result<(), synthcraft_core::SynthError> {
+) -> Result<bool, synthcraft_core::SynthError> {
     let after = serde_json::to_string(engine).unwrap_or_default();
     if after == before {
-        return Ok(());
+        return Ok(false);
     }
-    engine.save_db(db_path)
+    engine.save_db(db_path)?;
+    Ok(true)
 }
 
 /// Rewrite the file paths of a command to their resolved form, or refuse the command when a
@@ -1415,1002 +1603,872 @@ fn tool_command(name: &str, args: &Value) -> Option<Command> {
     }
 }
 
-/// Newest MCP revision this server speaks.
-const PROTOCOL_VERSION: &str = "2026-07-28";
-/// Revisions this server can answer in. On `initialize` the client's requested version is
-/// echoed when listed, else [`PROTOCOL_VERSION`] (MCP version negotiation, as in devcraft).
-/// Claude Code rejected a fixed 2026-07-28 reply ("protocol version is not supported"), BUG-098.
-const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
-    PROTOCOL_VERSION,
-    "2025-11-25",
-    "2025-06-18",
-    "2025-03-26",
-    "2024-11-05",
-];
-
-fn negotiate_protocol(params: Option<&serde_json::Value>) -> &'static str {
-    let asked = params
-        .and_then(|p| p.get("protocolVersion"))
-        .and_then(serde_json::Value::as_str);
-    SUPPORTED_PROTOCOL_VERSIONS
-        .iter()
-        .copied()
-        .find(|v| Some(*v) == asked)
-        .unwrap_or(PROTOCOL_VERSION)
-}
-
 pub fn handle_mcp_request(
     req: &Value,
     engine: &mut SynthEngine,
     db_path: &Path,
     policy: &PathPolicy,
 ) -> Option<Value> {
-    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
-    let id = req.get("id").cloned();
+    let owned = std::mem::take(engine);
+    let host = mcp_host::SynthCraftHost::new(owned, db_path.to_path_buf(), policy.clone());
+    let mut server = craft_biz::mcp::Server::new(host, craft_biz::mcp::ServerOptions::default());
+    let resp = server.handle_value(req);
+    *engine = std::mem::take(server.host_mut().engine_mut());
+    resp
+}
 
-    if method.starts_with("notifications/") {
-        return None;
-    }
-    let req_id = id?;
-
-    match method {
-        "initialize" => Some(json!({
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "protocolVersion": negotiate_protocol(req.get("params")),
-                "capabilities": {
-                    "tools": { "listChanged": false },
-                    "resources": { "listChanged": false }
-                },
-                "serverInfo": {
-                    "name": "synthcraft-mcp",
-                    "version": APP_VERSION
-                }
-            }
-        })),
-        "resources/list" => Some(json!({
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": mcp_app::resources_list()
-        })),
-        "resources/read" => {
-            let uri = req
-                .get("params")
-                .and_then(|p| p.get("uri"))
+pub(crate) fn dispatch_mcp_tool(
+    engine: &mut SynthEngine,
+    policy: &PathPolicy,
+    name: &str,
+    args: &Value,
+) -> Result<Value, synthcraft_core::SynthError> {
+    match name {
+        "set_sampler_bank" | "set_fx" => match tool_command(name, args) {
+            Some(cmd) => enforce_command(cmd, policy).and_then(|c| c.dispatch(engine)),
+            None => Err(synthcraft_core::SynthError::Validation(format!(
+                "Unknown tool '{name}'"
+            ))),
+        },
+        "synth_status" => Command::Status.dispatch(engine),
+        "synth_summary" => Command::Summary.dispatch(engine),
+        "list_patches" => Command::ListPatches.dispatch(engine),
+        "load_patch" => {
+            let patch_id = args
+                .get("patch_id")
                 .and_then(Value::as_str)
-                .unwrap_or("");
-            match mcp_app::resource_read(uri) {
-                Ok(result) => Some(json!({ "jsonrpc": "2.0", "id": req_id, "result": result })),
-                Err((code, message)) => Some(json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": { "code": code, "message": message }
-                })),
-            }
+                .unwrap_or("vienna_acid_303")
+                .to_string();
+            Command::LoadPatch { patch_id }.dispatch(engine)
         }
-        "tools/list" => {
-            let mut tools = mcp_tools_schema();
-            if let Some(arr) = tools.as_array_mut() {
-                arr.push(mcp_app::tool_spec());
+        "update_oscillators" => {
+            let vco1_wave = args
+                .get("vco1_wave")
+                .and_then(Value::as_str)
+                .unwrap_or("saw")
+                .to_string();
+            let vco2_wave = args
+                .get("vco2_wave")
+                .and_then(Value::as_str)
+                .unwrap_or("sub_octave")
+                .to_string();
+            let detune_cents = args
+                .get("detune_cents")
+                .and_then(Value::as_f64)
+                .unwrap_or(12.0) as f32;
+            let mix = args.get("mix").and_then(Value::as_f64).unwrap_or(0.35) as f32;
+            let fm_index = args.get("fm_index").and_then(Value::as_f64).unwrap_or(0.2) as f32;
+            Command::UpdateOscillators {
+                vco1_wave,
+                vco2_wave,
+                detune_cents,
+                mix,
+                fm_index,
             }
-            Some(json!({
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "tools": tools
-                }
-            }))
+            .dispatch(engine)
         }
-        "tools/call" => {
-            let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            if name == mcp_app::TOOL_NAME {
-                return Some(json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": mcp_app::call_dashboard(engine)
-                }));
+        "update_filter" => {
+            let mode = args
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("acid_resonant")
+                .to_string();
+            let cutoff_hz = args
+                .get("cutoff_hz")
+                .and_then(Value::as_f64)
+                .unwrap_or(850.0) as f32;
+            let resonance_q = args
+                .get("resonance_q")
+                .and_then(Value::as_f64)
+                .unwrap_or(6.5) as f32;
+            let env_mod_depth = args
+                .get("env_mod_depth")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.8) as f32;
+            Command::UpdateFilter {
+                mode,
+                cutoff_hz,
+                resonance_q,
+                env_mod_depth,
             }
-            let args = params
-                .get("arguments")
-                .cloned()
-                .unwrap_or_else(|| json!({}));
-
-            let before = serde_json::to_string(&*engine).unwrap_or_default();
-            let cmd_res = match name {
-                "set_sampler_bank" | "set_fx" => match tool_command(name, &args) {
-                    Some(cmd) => enforce_command(cmd, policy).and_then(|c| c.dispatch(engine)),
-                    None => Err(synthcraft_core::SynthError::Validation(format!(
-                        "Unknown tool '{name}'"
-                    ))),
+            .dispatch(engine)
+        }
+        "update_envelope_lfo" => {
+            let attack_ms = args.get("attack_ms").and_then(Value::as_f64).unwrap_or(5.0) as f32;
+            let decay_ms = args
+                .get("decay_ms")
+                .and_then(Value::as_f64)
+                .unwrap_or(200.0) as f32;
+            let sustain_level = args
+                .get("sustain_level")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.3) as f32;
+            let release_ms = args
+                .get("release_ms")
+                .and_then(Value::as_f64)
+                .unwrap_or(120.0) as f32;
+            let lfo_rate_hz = args
+                .get("lfo_rate_hz")
+                .and_then(Value::as_f64)
+                .unwrap_or(2.0) as f32;
+            let lfo_depth = args
+                .get("lfo_depth")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.25) as f32;
+            Command::UpdateEnvelopeLfo {
+                attack_ms,
+                decay_ms,
+                sustain_level,
+                release_ms,
+                lfo_rate_hz,
+                lfo_depth,
+            }
+            .dispatch(engine)
+        }
+        "set_sequencer_step" => {
+            let step_index = args.get("step_index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let midi_note = args.get("midi_note").and_then(Value::as_u64).unwrap_or(45) as u8;
+            let accent = args.get("accent").and_then(Value::as_bool).unwrap_or(false);
+            let slide = args.get("slide").and_then(Value::as_bool).unwrap_or(false);
+            let active = args.get("active").and_then(Value::as_bool).unwrap_or(true);
+            Command::SetSequencerStep {
+                step_index,
+                midi_note,
+                accent,
+                slide,
+                active,
+            }
+            .dispatch(engine)
+        }
+        "synthesize_preview" => {
+            let duration_ms = args
+                .get("duration_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(250) as u32;
+            Command::SynthesizePreview { duration_ms }.dispatch(engine)
+        }
+        "analyze_spectrum" => {
+            let duration_ms = args
+                .get("duration_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(300) as u32;
+            Command::AnalyzeSpectrum { duration_ms }.dispatch(engine)
+        }
+        "render_wav_file" => {
+            let output_path = args
+                .get("output_path")
+                .and_then(Value::as_str)
+                .unwrap_or("synthcraft_out.wav")
+                .to_string();
+            let duration_ms = args
+                .get("duration_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(2000) as u32;
+            enforce_command(
+                Command::RenderWavFile {
+                    output_path,
+                    duration_ms,
                 },
-                "synth_status" => Command::Status.dispatch(engine),
-                "synth_summary" => Command::Summary.dispatch(engine),
-                "list_patches" => Command::ListPatches.dispatch(engine),
-                "load_patch" => {
-                    let patch_id = args
-                        .get("patch_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("vienna_acid_303")
-                        .to_string();
-                    Command::LoadPatch { patch_id }.dispatch(engine)
-                }
-                "update_oscillators" => {
-                    let vco1_wave = args
-                        .get("vco1_wave")
-                        .and_then(Value::as_str)
-                        .unwrap_or("saw")
-                        .to_string();
-                    let vco2_wave = args
-                        .get("vco2_wave")
-                        .and_then(Value::as_str)
-                        .unwrap_or("sub_octave")
-                        .to_string();
-                    let detune_cents = args
-                        .get("detune_cents")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(12.0) as f32;
-                    let mix = args.get("mix").and_then(Value::as_f64).unwrap_or(0.35) as f32;
-                    let fm_index =
-                        args.get("fm_index").and_then(Value::as_f64).unwrap_or(0.2) as f32;
-                    Command::UpdateOscillators {
-                        vco1_wave,
-                        vco2_wave,
-                        detune_cents,
-                        mix,
-                        fm_index,
-                    }
-                    .dispatch(engine)
-                }
-                "update_filter" => {
-                    let mode = args
-                        .get("mode")
-                        .and_then(Value::as_str)
-                        .unwrap_or("acid_resonant")
-                        .to_string();
-                    let cutoff_hz = args
-                        .get("cutoff_hz")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(850.0) as f32;
-                    let resonance_q = args
-                        .get("resonance_q")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(6.5) as f32;
-                    let env_mod_depth = args
-                        .get("env_mod_depth")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(0.8) as f32;
-                    Command::UpdateFilter {
-                        mode,
-                        cutoff_hz,
-                        resonance_q,
-                        env_mod_depth,
-                    }
-                    .dispatch(engine)
-                }
-                "update_envelope_lfo" => {
-                    let attack_ms =
-                        args.get("attack_ms").and_then(Value::as_f64).unwrap_or(5.0) as f32;
-                    let decay_ms = args
-                        .get("decay_ms")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(200.0) as f32;
-                    let sustain_level = args
-                        .get("sustain_level")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(0.3) as f32;
-                    let release_ms = args
-                        .get("release_ms")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(120.0) as f32;
-                    let lfo_rate_hz = args
-                        .get("lfo_rate_hz")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(2.0) as f32;
-                    let lfo_depth = args
-                        .get("lfo_depth")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(0.25) as f32;
-                    Command::UpdateEnvelopeLfo {
-                        attack_ms,
-                        decay_ms,
-                        sustain_level,
-                        release_ms,
-                        lfo_rate_hz,
-                        lfo_depth,
-                    }
-                    .dispatch(engine)
-                }
-                "set_sequencer_step" => {
-                    let step_index =
-                        args.get("step_index").and_then(Value::as_u64).unwrap_or(0) as usize;
-                    let midi_note =
-                        args.get("midi_note").and_then(Value::as_u64).unwrap_or(45) as u8;
-                    let accent = args.get("accent").and_then(Value::as_bool).unwrap_or(false);
-                    let slide = args.get("slide").and_then(Value::as_bool).unwrap_or(false);
-                    let active = args.get("active").and_then(Value::as_bool).unwrap_or(true);
-                    Command::SetSequencerStep {
-                        step_index,
-                        midi_note,
-                        accent,
-                        slide,
-                        active,
-                    }
-                    .dispatch(engine)
-                }
-                "synthesize_preview" => {
-                    let duration_ms = args
-                        .get("duration_ms")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(250) as u32;
-                    Command::SynthesizePreview { duration_ms }.dispatch(engine)
-                }
-                "analyze_spectrum" => {
-                    let duration_ms = args
-                        .get("duration_ms")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(300) as u32;
-                    Command::AnalyzeSpectrum { duration_ms }.dispatch(engine)
-                }
-                "render_wav_file" => {
-                    let output_path = args
-                        .get("output_path")
-                        .and_then(Value::as_str)
-                        .unwrap_or("synthcraft_out.wav")
-                        .to_string();
-                    let duration_ms = args
-                        .get("duration_ms")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(2000) as u32;
-                    enforce_command(
-                        Command::RenderWavFile {
-                            output_path,
-                            duration_ms,
-                        },
-                        policy,
-                    )
-                    .and_then(|c| c.dispatch(engine))
-                }
-                "export_clap_manifest" => Command::ExportClapManifest.dispatch(engine),
-                "export_djcraft_stem" => {
-                    let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
-                    let output_path = args
-                        .get("output_path")
-                        .and_then(Value::as_str)
-                        .map(str::to_string);
-                    enforce_command(Command::ExportDjcraftStem { bars, output_path }, policy)
-                        .and_then(|c| c.dispatch(engine))
-                }
-                "export_dawproject" => {
-                    let output_path = args
-                        .get("output_path")
-                        .and_then(Value::as_str)
-                        .unwrap_or("synthcraft.dawproject")
-                        .to_string();
-                    let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
-                    let include_audio = args
-                        .get("include_audio")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(true);
-                    enforce_command(
-                        Command::ExportDawproject {
-                            output_path,
-                            bars,
-                            include_audio,
-                        },
-                        policy,
-                    )
-                    .and_then(|c| c.dispatch(engine))
-                }
-                "load_pcm_program" => {
-                    let program = args
-                        .get("program")
-                        .and_then(Value::as_str)
-                        .unwrap_or("m1_01_piano16")
-                        .to_string();
-                    let mix = args.get("mix").and_then(Value::as_f64).unwrap_or(0.65) as f32;
-                    Command::LoadPcmProgram { program, mix }.dispatch(engine)
-                }
-                "set_extreme_dsp" => {
-                    let mode = args
-                        .get("mode")
-                        .and_then(Value::as_str)
-                        .unwrap_or("karplus_strong_pluck")
-                        .to_string();
-                    let morph = args.get("morph").and_then(Value::as_f64).unwrap_or(0.55) as f32;
-                    Command::SetExtremeDsp { mode, morph }.dispatch(engine)
-                }
-                "load_midi_depot_clip" => {
-                    let clip_id = args
-                        .get("clip_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("90s_house_m1_piano")
-                        .to_string();
-                    Command::LoadMidiDepotClip { clip_id }.dispatch(engine)
-                }
-                "export_midi_file" => {
-                    let clip_id = args
-                        .get("clip_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("90s_house_m1_piano")
-                        .to_string();
-                    let output_path = args
-                        .get("output_path")
-                        .and_then(Value::as_str)
-                        .unwrap_or("synthcraft_clip.mid")
-                        .to_string();
-                    enforce_command(
-                        Command::ExportMidiFile {
-                            clip_id,
-                            output_path,
-                        },
-                        policy,
-                    )
-                    .and_then(|c| c.dispatch(engine))
-                }
-                "run_demo_showcase" => {
-                    let demo_id = args
-                        .get("demo_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("demo_1990_m1_piano")
-                        .to_string();
-                    Command::RunDemoShowcase { demo_id }.dispatch(engine)
-                }
-                "set_patch_param" => {
-                    let param = args
-                        .get("param")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    let value = args.get("value").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                    Command::SetPatchParam { param, value }.dispatch(engine)
-                }
-                "set_camelot_key" => {
-                    let key = args
-                        .get("key")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    Command::SetCamelotKey { key }.dispatch(engine)
-                }
-                "list_rack_cables" => Command::ListRackCables.dispatch(engine),
-                "connect_rack_cable" => Command::ConnectRackCable {
-                    from_module: args
-                        .get("from_module")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    from_jack: args
-                        .get("from_jack")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    to_module: args
-                        .get("to_module")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    to_jack: args
-                        .get("to_jack")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    color_name: args
-                        .get("color_name")
-                        .and_then(Value::as_str)
-                        .map(String::from),
-                    gain: args.get("gain").and_then(Value::as_f64).map(|v| v as f32),
-                }
-                .dispatch(engine),
-                "disconnect_rack_cable" => Command::DisconnectRackCable {
-                    cable_id: args
-                        .get("cable_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                }
-                .dispatch(engine),
-                "reset_rack_cables" => Command::ResetRackCables.dispatch(engine),
-                "list_rack_modules" => Command::ListRackModules.dispatch(engine),
-                "add_rack_module" => Command::AddRackModule {
-                    kind: args
-                        .get("kind")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    row: args.get("row").and_then(Value::as_u64).map(|v| v as usize),
-                }
-                .dispatch(engine),
-                "remove_rack_module" => Command::RemoveRackModule {
-                    module_id: args
-                        .get("module_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                }
-                .dispatch(engine),
-                "move_rack_module" => Command::MoveRackModule {
-                    module_id: args
-                        .get("module_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    delta_row: args.get("delta_row").and_then(Value::as_i64).unwrap_or(0) as i32,
-                    delta_slot: args.get("delta_slot").and_then(Value::as_i64).unwrap_or(0) as i32,
-                }
-                .dispatch(engine),
-                "set_rack_module_param" => Command::SetRackModuleParam {
-                    module_id: args
-                        .get("module_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                    param_a: args
-                        .get("param_a")
-                        .and_then(Value::as_f64)
-                        .map(|v| v as f32),
-                    param_b: args
-                        .get("param_b")
-                        .and_then(Value::as_f64)
-                        .map(|v| v as f32),
-                    bypassed: args.get("bypassed").and_then(Value::as_bool),
-                }
-                .dispatch(engine),
-                "reset_rack_layout" => Command::ResetRackLayout.dispatch(engine),
-                "list_rack_presets" => Command::ListRackPresets.dispatch(engine),
-                "load_rack_preset" => Command::LoadRackPreset {
-                    preset_id: args
-                        .get("preset_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
-                }
-                .dispatch(engine),
-                "set_mod_route" => Command::SetModRoute {
-                    index: args.get("index").and_then(Value::as_u64).unwrap_or(0) as usize,
-                    source: args
-                        .get("source")
-                        .and_then(Value::as_str)
-                        .unwrap_or("lfo")
-                        .to_string(),
-                    dest: args
-                        .get("dest")
-                        .and_then(Value::as_str)
-                        .unwrap_or("cutoff")
-                        .to_string(),
-                    depth: args.get("depth").and_then(Value::as_f64).unwrap_or(0.5) as f32,
-                    enabled: args.get("enabled").and_then(Value::as_bool).unwrap_or(true),
-                }
-                .dispatch(engine),
-                "clear_mod_matrix" => Command::ClearModMatrix.dispatch(engine),
-                "set_arpeggiator" => Command::SetArpeggiator {
-                    mode: args
-                        .get("mode")
-                        .and_then(Value::as_str)
-                        .unwrap_or("off")
-                        .to_string(),
-                    rate_div: args.get("rate_div").and_then(Value::as_u64).unwrap_or(4) as u8,
-                    octaves: args.get("octaves").and_then(Value::as_u64).unwrap_or(2) as u8,
-                    gate: args.get("gate").and_then(Value::as_f64).unwrap_or(0.65) as f32,
-                    latch: args.get("latch").and_then(Value::as_bool).unwrap_or(false),
-                }
-                .dispatch(engine),
-                "set_tuning" => Command::SetTuning {
-                    preset: args
-                        .get("preset")
-                        .and_then(Value::as_str)
-                        .unwrap_or("equal_12")
-                        .to_string(),
-                    scala_scl: args
-                        .get("scala_scl")
-                        .and_then(Value::as_str)
-                        .map(String::from),
-                }
-                .dispatch(engine),
-                "load_wavetable" => {
-                    let spec = args
-                        .get("spec")
-                        .and_then(Value::as_str)
-                        .unwrap_or("analog_morph")
-                        .to_string();
-                    enforce_command(Command::LoadWavetable { spec }, policy)
-                        .and_then(|c| c.dispatch(engine))
-                }
-                "import_midi_file" => {
-                    let path = args
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    enforce_command(Command::ImportMidiFile { path }, policy)
-                        .and_then(|c| c.dispatch(engine))
-                }
-                "pocket_cc_map" => {
-                    enforce_command(Command::PocketCcMap, policy).and_then(|c| c.dispatch(engine))
-                }
-                "inspect_pocket_dump" => {
-                    let path = args
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    enforce_command(Command::InspectPocketDump { path }, policy)
-                        .and_then(|c| c.dispatch(engine))
-                }
-                "pocket_sample_plan" => {
-                    let program = args
-                        .get("program")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    enforce_command(Command::PocketSamplePlan { program }, policy)
-                        .and_then(|c| c.dispatch(engine))
-                }
-                "validate_pocket_bank" => {
-                    let path = args
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    enforce_command(Command::ValidatePocketBank { path }, policy)
-                        .and_then(|c| c.dispatch(engine))
-                }
-                "export_pocket_sfz" => {
-                    let program = args
-                        .get("program")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    let output_path = args
-                        .get("output_path")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    enforce_command(
-                        Command::ExportPocketSfz {
-                            program,
-                            output_path,
-                        },
-                        policy,
-                    )
-                    .and_then(|c| c.dispatch(engine))
-                }
-                "scan_clap_plugins" => {
-                    let files: Vec<String> = synthcraft_clap_host::scan_clap_files(&[])
-                        .into_iter()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .collect();
-                    let dirs: Vec<String> = synthcraft_clap_host::standard_clap_dirs()
-                        .into_iter()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .collect();
-                    Ok(json!({ "clap_dirs": dirs, "plugins": files }))
-                }
-                "inspect_clap_plugin" => {
-                    let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
-                    let plugin_index = args
-                        .get("plugin_index")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as u32;
-                    policy.check_read(path).and_then(|resolved| {
-                        let (plugins, params) =
-                            synthcraft_clap_host::inspect_clap_file(&resolved, plugin_index)?;
-                        Ok(json!({
-                            "path": resolved.to_string_lossy(),
-                            "plugins": plugins,
-                            "params": params,
-                        }))
-                    })
-                }
-                "configure_clap_host" => {
-                    let plugin_path = args
-                        .get("plugin_path")
-                        .and_then(Value::as_str)
-                        .map(str::to_string);
-                    let plugin_index = args
-                        .get("plugin_index")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as u32;
-                    let cv_param_id = args
-                        .get("cv_param_id")
-                        .and_then(Value::as_u64)
-                        .map(|v| v as u32);
-                    let mix = args.get("mix").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-                    let cv_depth =
-                        args.get("cv_depth").and_then(Value::as_f64).unwrap_or(0.5) as f32;
-                    enforce_command(
-                        Command::ConfigureClapHost {
-                            plugin_path,
-                            plugin_index,
-                            cv_param_id,
-                            mix,
-                            cv_depth,
-                        },
-                        policy,
-                    )
-                    .and_then(|c| c.dispatch(engine))
-                }
-                "get_clap_host_status" => Ok(clap_host_status_json(engine)),
-                "list_wavetables" => Ok(list_wavetables_json(engine)),
-                "record_sequencer_notes" => {
-                    let notes: Vec<u8> = args
-                        .get("notes")
-                        .and_then(Value::as_array)
-                        .map(|arr| {
-                            arr.iter()
-                                .filter_map(|v| v.as_u64().map(|n| n.min(127) as u8))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let start_step =
-                        args.get("start_step").and_then(Value::as_u64).unwrap_or(0) as usize;
-                    let velocity =
-                        args.get("velocity").and_then(Value::as_f64).unwrap_or(0.85) as f32;
-                    record_seq_notes(engine, &notes, start_step, velocity)
-                }
-                "export_wasm_bundle" => {
-                    let output_dir = args
-                        .get("output_dir")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    policy
-                        .check_write(output_dir)
-                        .and_then(|resolved| export_wasm_bundle(&resolved))
-                }
-                "djcraft_live_status" => synthcraft_core::query_djcraft_live_status(),
-                "vcv_bridge_status" => synthcraft_core::vcv_bridge_health(),
-                "vcv_bridge_state" => synthcraft_core::vcv_bridge_state(),
-                "vcv_bridge_add_module" => {
-                    let plugin = args
-                        .get("plugin")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    let model = args
-                        .get("model")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    let x = args.get("x").and_then(Value::as_f64).unwrap_or(0.0);
-                    let y = args.get("y").and_then(Value::as_f64).unwrap_or(0.0);
-                    synthcraft_core::vcv_bridge_add_module(plugin, model, x, y)
-                }
-                "vcv_bridge_add_cable" => {
-                    let out_mod = args
-                        .get("output_module_id")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
-                    let out_id = args.get("output_id").and_then(Value::as_i64).unwrap_or(0);
-                    let in_mod = args
-                        .get("input_module_id")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(0);
-                    let in_id = args.get("input_id").and_then(Value::as_i64).unwrap_or(0);
-                    synthcraft_core::vcv_bridge_add_cable(out_mod, out_id, in_mod, in_id)
-                }
-                "vcv_bridge_set_param" => {
-                    let mod_id = args.get("module_id").and_then(Value::as_i64).unwrap_or(0);
-                    let param_id = args.get("param_id").and_then(Value::as_i64).unwrap_or(0);
-                    let val = args.get("value").and_then(Value::as_f64).unwrap_or(0.0);
-                    synthcraft_core::vcv_bridge_set_param(mod_id, param_id, val)
-                }
-                "vcv_bridge_load_patch" => {
-                    let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
-                    policy.check_read(path).and_then(|resolved| {
-                        synthcraft_core::vcv_bridge_load_patch(&resolved.to_string_lossy())
-                    })
-                }
-                "forge_and_load_djcraft_deck" => {
-                    let deck = args.get("deck").and_then(Value::as_str).unwrap_or("B");
-                    let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
-                    let output_path = args
-                        .get("output_path")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    policy
-                        .check_write(output_path)
-                        .and_then(|resolved| forge_and_load_djcraft(engine, deck, bars, &resolved))
-                }
-                "reset_factory_patches" => Command::ResetFactoryPatches.dispatch(engine),
-                "set_sequencer_length" => {
-                    let steps = args.get("steps").and_then(Value::as_u64).unwrap_or(32) as usize;
-                    Command::SetSequencerLength { steps }.dispatch(engine)
-                }
-                "apply_step_script" => {
-                    let script = args
-                        .get("script")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string();
-                    let root_midi = args
-                        .get("root_midi")
-                        .and_then(Value::as_u64)
-                        .map(|v| v.min(127) as u8);
-                    Command::ApplyStepScript { script, root_midi }.dispatch(engine)
-                }
-                "apply_euclid_rhythm" => {
-                    let pulses = args.get("pulses").and_then(Value::as_u64).unwrap_or(3) as usize;
-                    let steps = args.get("steps").and_then(Value::as_u64).unwrap_or(8) as usize;
-                    let root_midi = args
-                        .get("root_midi")
-                        .and_then(Value::as_u64)
-                        .map(|v| v.min(127) as u8);
-                    Command::ApplyEuclidRhythm {
-                        pulses,
-                        steps,
-                        root_midi,
-                    }
-                    .dispatch(engine)
-                }
-                "load_drum_preset" => {
-                    let preset_id = args
-                        .get("preset_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("tr909_berlin_techno")
-                        .to_string();
-                    Command::LoadDrumPreset { preset_id }.dispatch(engine)
-                }
-                "set_mseg_filter2" => {
-                    let mut p = engine.active_patch().clone();
-                    if let Some(m) = args.get("mseg_mode").and_then(Value::as_str) {
-                        p.mseg.mode = parse_mseg_mode(m);
-                    }
-                    if let Some(pr) = args.get("mseg_preset").and_then(Value::as_str) {
-                        p.mseg.points = synthcraft_core::MsegParams::preset_points(pr);
-                    }
-                    if let Some(fm) = args.get("filter2_mode").and_then(Value::as_str) {
-                        p.filter2.mode = parse_filter2_mode(fm);
-                    }
-                    if let Some(c) = args.get("filter2_cutoff_hz").and_then(Value::as_f64) {
-                        p.filter2.cutoff_hz = (c as f32).clamp(40.0, 16000.0);
-                    }
-                    if let Some(v) = args.get("vowel_morph").and_then(Value::as_f64) {
-                        p.filter2.vowel_morph = (v as f32).clamp(0.0, 4.0);
-                    }
-                    if let Some(mx) = args.get("filter2_mix").and_then(Value::as_f64) {
-                        p.filter2.mix = (mx as f32).clamp(0.0, 1.0);
-                    }
-                    Command::SetNextGenParams {
-                        mseg: p.mseg,
-                        filter2: p.filter2,
-                        granular: p.granular,
-                        spectral: p.spectral,
-                    }
-                    .dispatch(engine)
-                }
-                "set_granular_spectral" => {
-                    let mut p = engine.active_patch().clone();
-                    if let Some(b) = args.get("granular_enabled").and_then(Value::as_bool) {
-                        p.granular.enabled = b;
-                    }
-                    if let Some(v) = args.get("granular_mix").and_then(Value::as_f64) {
-                        p.granular.mix = (v as f32).clamp(0.0, 1.0);
-                    }
-                    if let Some(v) = args.get("grain_size_ms").and_then(Value::as_f64) {
-                        p.granular.grain_size_ms = (v as f32).clamp(10.0, 400.0);
-                    }
-                    if let Some(b) = args.get("freeze").and_then(Value::as_bool) {
-                        p.granular.freeze = b;
-                    }
-                    if let Some(b) = args.get("spectral_enabled").and_then(Value::as_bool) {
-                        p.spectral.enabled = b;
-                    }
-                    if let Some(pr) = args.get("spectral_preset").and_then(Value::as_str) {
-                        p.spectral.load_preset(pr);
-                    }
-                    if let Some(v) = args.get("spectral_mix").and_then(Value::as_f64) {
-                        p.spectral.mix = (v as f32).clamp(0.0, 1.0);
-                    }
-                    Command::SetNextGenParams {
-                        mseg: p.mseg,
-                        filter2: p.filter2,
-                        granular: p.granular,
-                        spectral: p.spectral,
-                    }
-                    .dispatch(engine)
-                }
-                "run_genopatch" => {
-                    let wav = args.get("wav_path").and_then(Value::as_str);
-                    let gens =
-                        args.get("generations").and_then(Value::as_u64).unwrap_or(5) as usize;
-                    let pop = args.get("population").and_then(Value::as_u64).unwrap_or(24) as usize;
-                    let apply = args
-                        .get("apply_best")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false);
-                    run_genopatch_tool(engine, wav, gens, pop, apply, policy)
-                }
-                "set_fm6_unison" => {
-                    let mut p = engine.active_patch().clone();
-                    if let Some(pr) = args.get("fm6_preset").and_then(Value::as_str) {
-                        p.fm6 = synthcraft_core::Fm6Params::preset(pr);
-                    }
-                    if let Some(b) = args.get("fm6_enabled").and_then(Value::as_bool) {
-                        p.fm6.enabled = b;
-                    }
-                    if let Some(v) = args.get("fm6_mix").and_then(Value::as_f64) {
-                        p.fm6.mix = (v as f32).clamp(0.0, 1.0);
-                    }
-                    if let Some(b) = args.get("unison_enabled").and_then(Value::as_bool) {
-                        p.unison.enabled = b;
-                    }
-                    if let Some(v) = args.get("unison_voices").and_then(Value::as_u64) {
-                        p.unison.voices = (v as u32).clamp(2, 16);
-                    }
-                    if let Some(v) = args.get("unison_detune_cents").and_then(Value::as_f64) {
-                        p.unison.detune_cents = (v as f32).clamp(0.0, 100.0);
-                    }
-                    Command::SetProLabParams {
-                        fm6: Box::new(p.fm6),
-                        unison: p.unison,
-                        studio_fx: Box::new(p.studio_fx),
-                        physical_mesh: p.physical_mesh,
-                        wdf_circuit: p.wdf_circuit,
-                    }
-                    .dispatch(engine)
-                }
-                "set_studio_fx" => {
-                    let mut p = engine.active_patch().clone();
-                    if let Some(b) = args.get("enabled").and_then(Value::as_bool) {
-                        p.studio_fx.enabled = b;
-                    }
-                    if let Some(v) = args.get("ott_depth").and_then(Value::as_f64) {
-                        p.studio_fx.ott_depth = (v as f32).clamp(0.0, 1.0);
-                        p.studio_fx.ott_enabled = p.studio_fx.ott_depth > 0.001;
-                    }
-                    if let Some(v) = args.get("conv_mix").and_then(Value::as_f64) {
-                        p.studio_fx.conv_mix = (v as f32).clamp(0.0, 1.0);
-                        p.studio_fx.conv_enabled = p.studio_fx.conv_mix > 0.001;
-                    }
-                    if let Some(v) = args.get("shimmer_mix").and_then(Value::as_f64) {
-                        p.studio_fx.shimmer_mix = (v as f32).clamp(0.0, 1.0);
-                        p.studio_fx.shimmer_enabled = p.studio_fx.shimmer_mix > 0.001;
-                    }
-                    if let Some(v) = args.get("tape_wow").and_then(Value::as_f64) {
-                        p.studio_fx.tape_wow = (v as f32).clamp(0.0, 1.0);
-                        p.studio_fx.tape_enabled = p.studio_fx.tape_wow > 0.001;
-                    }
-                    Command::SetProLabParams {
-                        fm6: Box::new(p.fm6),
-                        unison: p.unison,
-                        studio_fx: Box::new(p.studio_fx),
-                        physical_mesh: p.physical_mesh,
-                        wdf_circuit: p.wdf_circuit,
-                    }
-                    .dispatch(engine)
-                }
-                "set_physical_wdf" => {
-                    let mut p = engine.active_patch().clone();
-                    if let Some(b) = args.get("mesh_enabled").and_then(Value::as_bool) {
-                        p.physical_mesh.enabled = b;
-                    }
-                    if let Some(m) = args.get("material").and_then(Value::as_str) {
-                        p.physical_mesh.material = parse_physical_material(m);
-                    }
-                    if let Some(v) = args.get("tension").and_then(Value::as_f64) {
-                        p.physical_mesh.tension = (v as f32).clamp(0.05, 0.44);
-                    }
-                    if let Some(v) = args.get("mesh_mix").and_then(Value::as_f64) {
-                        p.physical_mesh.mix = (v as f32).clamp(0.0, 1.0);
-                    }
-                    if let Some(w) = args.get("wdf_mode").and_then(Value::as_str) {
-                        p.wdf_circuit.mode = parse_wdf_mode(w);
-                    }
-                    if let Some(v) = args.get("wdf_drive").and_then(Value::as_f64) {
-                        p.wdf_circuit.drive = (v as f32).clamp(0.0, 3.0);
-                    }
-                    Command::SetProLabParams {
-                        fm6: Box::new(p.fm6),
-                        unison: p.unison,
-                        studio_fx: Box::new(p.studio_fx),
-                        physical_mesh: p.physical_mesh,
-                        wdf_circuit: p.wdf_circuit,
-                    }
-                    .dispatch(engine)
-                }
-                "set_ddsp_timbre" => {
-                    let mut ddsp = engine.active_patch().ddsp;
-                    if let Some(b) = args.get("enabled").and_then(Value::as_bool) {
-                        ddsp.enabled = b;
-                    }
-                    if let Some(s) = args.get("timbre_a").and_then(Value::as_str) {
-                        ddsp.timbre_a = parse_ddsp_timbre(s);
-                    }
-                    if let Some(s) = args.get("timbre_b").and_then(Value::as_str) {
-                        ddsp.timbre_b = parse_ddsp_timbre(s);
-                    }
-                    if let Some(v) = args.get("morph").and_then(Value::as_f64) {
-                        ddsp.morph = (v as f32).clamp(0.0, 1.0);
-                    }
-                    if let Some(v) = args.get("bow_pressure").and_then(Value::as_f64) {
-                        ddsp.bow_pressure = (v as f32).clamp(0.0, 1.0);
-                    }
-                    if let Some(v) = args.get("breath_noise").and_then(Value::as_f64) {
-                        ddsp.breath_noise = (v as f32).clamp(0.0, 1.0);
-                    }
-                    if let Some(v) = args.get("mix").and_then(Value::as_f64) {
-                        ddsp.mix = (v as f32).clamp(0.0, 1.0);
-                    }
-                    Command::SetDdspParams { ddsp }.dispatch(engine)
-                }
-                "set_perf_master" => {
-                    let mut p = engine.active_patch().clone();
-                    if let Some(s) = args.get("chord_mode").and_then(Value::as_str) {
-                        p.chord_mem.chord_mode = parse_chord_mode(s);
-                    }
-                    if let Some(s) = args.get("scale_lock").and_then(Value::as_str) {
-                        p.chord_mem.scale_lock = parse_scale_lock(s);
-                    }
-                    if let Some(b) = args.get("vocoder_enabled").and_then(Value::as_bool) {
-                        p.vocoder.enabled = b;
-                    }
-                    if let Some(v) = args.get("scene_crossfade").and_then(Value::as_f64) {
-                        p.scenes.ensure_len();
-                        p.scenes.crossfade = (v as f32).clamp(0.0, 1.0);
-                        p.scenes.blended_crossfade().apply_to(&mut p);
-                    }
-                    if let Some(b) = args.get("mastering_enabled").and_then(Value::as_bool) {
-                        p.mastering.enabled = b;
-                    }
-                    if let Some(v) = args.get("stereo_width").and_then(Value::as_f64) {
-                        p.mastering.stereo_width = (v as f32).clamp(0.0, 2.0);
-                    }
-                    if let Some(v) = args.get("limiter_ceiling_db").and_then(Value::as_f64) {
-                        p.mastering.limiter_ceiling_db = (v as f32).clamp(-6.0, -0.1);
-                    }
-                    Command::SetPerfMasterParams {
-                        chord_mem: p.chord_mem,
-                        vocoder: p.vocoder,
-                        scenes: Box::new(p.scenes),
-                        mastering: p.mastering,
-                    }
-                    .dispatch(engine)
-                }
-                other => Err(synthcraft_core::SynthError::Validation(format!(
-                    "Unknown tool '{other}'"
-                ))),
-            };
-
-            match cmd_res {
-                Ok(val) => {
-                    if let Err(e) = save_if_changed(engine, &before, db_path) {
-                        return Some(json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "result": {
-                                "content": [{ "type": "text", "text": format!("saving failed: {e}") }],
-                                "isError": true
-                            }
-                        }));
-                    }
-                    let text = serde_json::to_string_pretty(&val).unwrap_or_default();
-                    Some(json!({
-                        "jsonrpc": "2.0",
-                        "id": req_id,
-                        "result": {
-                            "content": [{ "type": "text", "text": text }],
-                            "isError": false
-                        }
-                    }))
-                }
-                Err(e) => Some(json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [{ "type": "text", "text": e.to_string() }],
-                        "isError": true
-                    }
-                })),
-            }
+                policy,
+            )
+            .and_then(|c| c.dispatch(engine))
         }
-        _ => Some(json!({
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "error": { "code": -32601, "message": format!("Method not found: {method}") }
-        })),
+        "export_clap_manifest" => Command::ExportClapManifest.dispatch(engine),
+        "export_djcraft_stem" => {
+            let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
+            let output_path = args
+                .get("output_path")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            enforce_command(Command::ExportDjcraftStem { bars, output_path }, policy)
+                .and_then(|c| c.dispatch(engine))
+        }
+        "export_dawproject" => {
+            let output_path = args
+                .get("output_path")
+                .and_then(Value::as_str)
+                .unwrap_or("synthcraft.dawproject")
+                .to_string();
+            let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
+            let include_audio = args
+                .get("include_audio")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            enforce_command(
+                Command::ExportDawproject {
+                    output_path,
+                    bars,
+                    include_audio,
+                },
+                policy,
+            )
+            .and_then(|c| c.dispatch(engine))
+        }
+        "load_pcm_program" => {
+            let program = args
+                .get("program")
+                .and_then(Value::as_str)
+                .unwrap_or("m1_01_piano16")
+                .to_string();
+            let mix = args.get("mix").and_then(Value::as_f64).unwrap_or(0.65) as f32;
+            Command::LoadPcmProgram { program, mix }.dispatch(engine)
+        }
+        "set_extreme_dsp" => {
+            let mode = args
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("karplus_strong_pluck")
+                .to_string();
+            let morph = args.get("morph").and_then(Value::as_f64).unwrap_or(0.55) as f32;
+            Command::SetExtremeDsp { mode, morph }.dispatch(engine)
+        }
+        "load_midi_depot_clip" => {
+            let clip_id = args
+                .get("clip_id")
+                .and_then(Value::as_str)
+                .unwrap_or("90s_house_m1_piano")
+                .to_string();
+            Command::LoadMidiDepotClip { clip_id }.dispatch(engine)
+        }
+        "export_midi_file" => {
+            let clip_id = args
+                .get("clip_id")
+                .and_then(Value::as_str)
+                .unwrap_or("90s_house_m1_piano")
+                .to_string();
+            let output_path = args
+                .get("output_path")
+                .and_then(Value::as_str)
+                .unwrap_or("synthcraft_clip.mid")
+                .to_string();
+            enforce_command(
+                Command::ExportMidiFile {
+                    clip_id,
+                    output_path,
+                },
+                policy,
+            )
+            .and_then(|c| c.dispatch(engine))
+        }
+        "run_demo_showcase" => {
+            let demo_id = args
+                .get("demo_id")
+                .and_then(Value::as_str)
+                .unwrap_or("demo_1990_m1_piano")
+                .to_string();
+            Command::RunDemoShowcase { demo_id }.dispatch(engine)
+        }
+        "set_patch_param" => {
+            let param = args
+                .get("param")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let value = args.get("value").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            Command::SetPatchParam { param, value }.dispatch(engine)
+        }
+        "set_camelot_key" => {
+            let key = args
+                .get("key")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            Command::SetCamelotKey { key }.dispatch(engine)
+        }
+        "list_rack_cables" => Command::ListRackCables.dispatch(engine),
+        "connect_rack_cable" => Command::ConnectRackCable {
+            from_module: args
+                .get("from_module")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            from_jack: args
+                .get("from_jack")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            to_module: args
+                .get("to_module")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            to_jack: args
+                .get("to_jack")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            color_name: args
+                .get("color_name")
+                .and_then(Value::as_str)
+                .map(String::from),
+            gain: args.get("gain").and_then(Value::as_f64).map(|v| v as f32),
+        }
+        .dispatch(engine),
+        "disconnect_rack_cable" => Command::DisconnectRackCable {
+            cable_id: args
+                .get("cable_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        }
+        .dispatch(engine),
+        "reset_rack_cables" => Command::ResetRackCables.dispatch(engine),
+        "list_rack_modules" => Command::ListRackModules.dispatch(engine),
+        "add_rack_module" => Command::AddRackModule {
+            kind: args
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            row: args.get("row").and_then(Value::as_u64).map(|v| v as usize),
+        }
+        .dispatch(engine),
+        "remove_rack_module" => Command::RemoveRackModule {
+            module_id: args
+                .get("module_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        }
+        .dispatch(engine),
+        "move_rack_module" => Command::MoveRackModule {
+            module_id: args
+                .get("module_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            delta_row: args.get("delta_row").and_then(Value::as_i64).unwrap_or(0) as i32,
+            delta_slot: args.get("delta_slot").and_then(Value::as_i64).unwrap_or(0) as i32,
+        }
+        .dispatch(engine),
+        "set_rack_module_param" => Command::SetRackModuleParam {
+            module_id: args
+                .get("module_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            param_a: args
+                .get("param_a")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32),
+            param_b: args
+                .get("param_b")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32),
+            bypassed: args.get("bypassed").and_then(Value::as_bool),
+        }
+        .dispatch(engine),
+        "reset_rack_layout" => Command::ResetRackLayout.dispatch(engine),
+        "list_rack_presets" => Command::ListRackPresets.dispatch(engine),
+        "load_rack_preset" => Command::LoadRackPreset {
+            preset_id: args
+                .get("preset_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        }
+        .dispatch(engine),
+        "set_mod_route" => Command::SetModRoute {
+            index: args.get("index").and_then(Value::as_u64).unwrap_or(0) as usize,
+            source: args
+                .get("source")
+                .and_then(Value::as_str)
+                .unwrap_or("lfo")
+                .to_string(),
+            dest: args
+                .get("dest")
+                .and_then(Value::as_str)
+                .unwrap_or("cutoff")
+                .to_string(),
+            depth: args.get("depth").and_then(Value::as_f64).unwrap_or(0.5) as f32,
+            enabled: args.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+        }
+        .dispatch(engine),
+        "clear_mod_matrix" => Command::ClearModMatrix.dispatch(engine),
+        "set_arpeggiator" => Command::SetArpeggiator {
+            mode: args
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("off")
+                .to_string(),
+            rate_div: args.get("rate_div").and_then(Value::as_u64).unwrap_or(4) as u8,
+            octaves: args.get("octaves").and_then(Value::as_u64).unwrap_or(2) as u8,
+            gate: args.get("gate").and_then(Value::as_f64).unwrap_or(0.65) as f32,
+            latch: args.get("latch").and_then(Value::as_bool).unwrap_or(false),
+        }
+        .dispatch(engine),
+        "set_tuning" => Command::SetTuning {
+            preset: args
+                .get("preset")
+                .and_then(Value::as_str)
+                .unwrap_or("equal_12")
+                .to_string(),
+            scala_scl: args
+                .get("scala_scl")
+                .and_then(Value::as_str)
+                .map(String::from),
+        }
+        .dispatch(engine),
+        "load_wavetable" => {
+            let spec = args
+                .get("spec")
+                .and_then(Value::as_str)
+                .unwrap_or("analog_morph")
+                .to_string();
+            enforce_command(Command::LoadWavetable { spec }, policy)
+                .and_then(|c| c.dispatch(engine))
+        }
+        "import_midi_file" => {
+            let path = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            enforce_command(Command::ImportMidiFile { path }, policy)
+                .and_then(|c| c.dispatch(engine))
+        }
+        "pocket_cc_map" => {
+            enforce_command(Command::PocketCcMap, policy).and_then(|c| c.dispatch(engine))
+        }
+        "inspect_pocket_dump" => {
+            let path = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            enforce_command(Command::InspectPocketDump { path }, policy)
+                .and_then(|c| c.dispatch(engine))
+        }
+        "pocket_sample_plan" => {
+            let program = args
+                .get("program")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            enforce_command(Command::PocketSamplePlan { program }, policy)
+                .and_then(|c| c.dispatch(engine))
+        }
+        "validate_pocket_bank" => {
+            let path = args
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            enforce_command(Command::ValidatePocketBank { path }, policy)
+                .and_then(|c| c.dispatch(engine))
+        }
+        "export_pocket_sfz" => {
+            let program = args
+                .get("program")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let output_path = args
+                .get("output_path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            enforce_command(
+                Command::ExportPocketSfz {
+                    program,
+                    output_path,
+                },
+                policy,
+            )
+            .and_then(|c| c.dispatch(engine))
+        }
+        "scan_clap_plugins" => {
+            let files: Vec<String> = synthcraft_clap_host::scan_clap_files(&[])
+                .into_iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            let dirs: Vec<String> = synthcraft_clap_host::standard_clap_dirs()
+                .into_iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            Ok(json!({ "clap_dirs": dirs, "plugins": files }))
+        }
+        "inspect_clap_plugin" => {
+            let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
+            let plugin_index = args
+                .get("plugin_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u32;
+            policy.check_read(path).and_then(|resolved| {
+                let (plugins, params) =
+                    synthcraft_clap_host::inspect_clap_file(&resolved, plugin_index)?;
+                Ok(json!({
+                    "path": resolved.to_string_lossy(),
+                    "plugins": plugins,
+                    "params": params,
+                }))
+            })
+        }
+        "configure_clap_host" => {
+            let plugin_path = args
+                .get("plugin_path")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let plugin_index = args
+                .get("plugin_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u32;
+            let cv_param_id = args
+                .get("cv_param_id")
+                .and_then(Value::as_u64)
+                .map(|v| v as u32);
+            let mix = args.get("mix").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+            let cv_depth = args.get("cv_depth").and_then(Value::as_f64).unwrap_or(0.5) as f32;
+            enforce_command(
+                Command::ConfigureClapHost {
+                    plugin_path,
+                    plugin_index,
+                    cv_param_id,
+                    mix,
+                    cv_depth,
+                },
+                policy,
+            )
+            .and_then(|c| c.dispatch(engine))
+        }
+        "get_clap_host_status" => Ok(clap_host_status_json(engine)),
+        "list_wavetables" => Ok(list_wavetables_json(engine)),
+        "record_sequencer_notes" => {
+            let notes: Vec<u8> = args
+                .get("notes")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_u64().map(|n| n.min(127) as u8))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let start_step = args.get("start_step").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let velocity = args.get("velocity").and_then(Value::as_f64).unwrap_or(0.85) as f32;
+            record_seq_notes(engine, &notes, start_step, velocity)
+        }
+        "export_wasm_bundle" => {
+            let output_dir = args
+                .get("output_dir")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            policy
+                .check_write(output_dir)
+                .and_then(|resolved| export_wasm_bundle(&resolved))
+        }
+        "djcraft_live_status" => synthcraft_core::query_djcraft_live_status(),
+        "vcv_bridge_status" => synthcraft_core::vcv_bridge_health(),
+        "vcv_bridge_state" => synthcraft_core::vcv_bridge_state(),
+        "vcv_bridge_add_module" => {
+            let plugin = args
+                .get("plugin")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let model = args
+                .get("model")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let x = args.get("x").and_then(Value::as_f64).unwrap_or(0.0);
+            let y = args.get("y").and_then(Value::as_f64).unwrap_or(0.0);
+            synthcraft_core::vcv_bridge_add_module(plugin, model, x, y)
+        }
+        "vcv_bridge_add_cable" => {
+            let out_mod = args
+                .get("output_module_id")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let out_id = args.get("output_id").and_then(Value::as_i64).unwrap_or(0);
+            let in_mod = args
+                .get("input_module_id")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let in_id = args.get("input_id").and_then(Value::as_i64).unwrap_or(0);
+            synthcraft_core::vcv_bridge_add_cable(out_mod, out_id, in_mod, in_id)
+        }
+        "vcv_bridge_set_param" => {
+            let mod_id = args.get("module_id").and_then(Value::as_i64).unwrap_or(0);
+            let param_id = args.get("param_id").and_then(Value::as_i64).unwrap_or(0);
+            let val = args.get("value").and_then(Value::as_f64).unwrap_or(0.0);
+            synthcraft_core::vcv_bridge_set_param(mod_id, param_id, val)
+        }
+        "vcv_bridge_load_patch" => {
+            let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
+            policy.check_read(path).and_then(|resolved| {
+                synthcraft_core::vcv_bridge_load_patch(&resolved.to_string_lossy())
+            })
+        }
+        "forge_and_load_djcraft_deck" => {
+            let deck = args.get("deck").and_then(Value::as_str).unwrap_or("B");
+            let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(4) as usize;
+            let output_path = args
+                .get("output_path")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            policy
+                .check_write(output_path)
+                .and_then(|resolved| forge_and_load_djcraft(engine, deck, bars, &resolved))
+        }
+        "reset_factory_patches" => Command::ResetFactoryPatches.dispatch(engine),
+        "set_sequencer_length" => {
+            let steps = args.get("steps").and_then(Value::as_u64).unwrap_or(32) as usize;
+            Command::SetSequencerLength { steps }.dispatch(engine)
+        }
+        "apply_step_script" => {
+            let script = args
+                .get("script")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let root_midi = args
+                .get("root_midi")
+                .and_then(Value::as_u64)
+                .map(|v| v.min(127) as u8);
+            Command::ApplyStepScript { script, root_midi }.dispatch(engine)
+        }
+        "apply_euclid_rhythm" => {
+            let pulses = args.get("pulses").and_then(Value::as_u64).unwrap_or(3) as usize;
+            let steps = args.get("steps").and_then(Value::as_u64).unwrap_or(8) as usize;
+            let root_midi = args
+                .get("root_midi")
+                .and_then(Value::as_u64)
+                .map(|v| v.min(127) as u8);
+            Command::ApplyEuclidRhythm {
+                pulses,
+                steps,
+                root_midi,
+            }
+            .dispatch(engine)
+        }
+        "load_drum_preset" => {
+            let preset_id = args
+                .get("preset_id")
+                .and_then(Value::as_str)
+                .unwrap_or("tr909_berlin_techno")
+                .to_string();
+            Command::LoadDrumPreset { preset_id }.dispatch(engine)
+        }
+        "set_mseg_filter2" => {
+            let mut p = engine.active_patch().clone();
+            if let Some(m) = args.get("mseg_mode").and_then(Value::as_str) {
+                p.mseg.mode = parse_mseg_mode(m);
+            }
+            if let Some(pr) = args.get("mseg_preset").and_then(Value::as_str) {
+                p.mseg.points = synthcraft_core::MsegParams::preset_points(pr);
+            }
+            if let Some(fm) = args.get("filter2_mode").and_then(Value::as_str) {
+                p.filter2.mode = parse_filter2_mode(fm);
+            }
+            if let Some(c) = args.get("filter2_cutoff_hz").and_then(Value::as_f64) {
+                p.filter2.cutoff_hz = (c as f32).clamp(40.0, 16000.0);
+            }
+            if let Some(v) = args.get("vowel_morph").and_then(Value::as_f64) {
+                p.filter2.vowel_morph = (v as f32).clamp(0.0, 4.0);
+            }
+            if let Some(mx) = args.get("filter2_mix").and_then(Value::as_f64) {
+                p.filter2.mix = (mx as f32).clamp(0.0, 1.0);
+            }
+            Command::SetNextGenParams {
+                mseg: p.mseg,
+                filter2: p.filter2,
+                granular: p.granular,
+                spectral: p.spectral,
+            }
+            .dispatch(engine)
+        }
+        "set_granular_spectral" => {
+            let mut p = engine.active_patch().clone();
+            if let Some(b) = args.get("granular_enabled").and_then(Value::as_bool) {
+                p.granular.enabled = b;
+            }
+            if let Some(v) = args.get("granular_mix").and_then(Value::as_f64) {
+                p.granular.mix = (v as f32).clamp(0.0, 1.0);
+            }
+            if let Some(v) = args.get("grain_size_ms").and_then(Value::as_f64) {
+                p.granular.grain_size_ms = (v as f32).clamp(10.0, 400.0);
+            }
+            if let Some(b) = args.get("freeze").and_then(Value::as_bool) {
+                p.granular.freeze = b;
+            }
+            if let Some(b) = args.get("spectral_enabled").and_then(Value::as_bool) {
+                p.spectral.enabled = b;
+            }
+            if let Some(pr) = args.get("spectral_preset").and_then(Value::as_str) {
+                p.spectral.load_preset(pr);
+            }
+            if let Some(v) = args.get("spectral_mix").and_then(Value::as_f64) {
+                p.spectral.mix = (v as f32).clamp(0.0, 1.0);
+            }
+            Command::SetNextGenParams {
+                mseg: p.mseg,
+                filter2: p.filter2,
+                granular: p.granular,
+                spectral: p.spectral,
+            }
+            .dispatch(engine)
+        }
+        "run_genopatch" => {
+            let wav = args.get("wav_path").and_then(Value::as_str);
+            let gens = args.get("generations").and_then(Value::as_u64).unwrap_or(5) as usize;
+            let pop = args.get("population").and_then(Value::as_u64).unwrap_or(24) as usize;
+            let apply = args
+                .get("apply_best")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            run_genopatch_tool(engine, wav, gens, pop, apply, policy)
+        }
+        "set_fm6_unison" => {
+            let mut p = engine.active_patch().clone();
+            if let Some(pr) = args.get("fm6_preset").and_then(Value::as_str) {
+                p.fm6 = synthcraft_core::Fm6Params::preset(pr);
+            }
+            if let Some(b) = args.get("fm6_enabled").and_then(Value::as_bool) {
+                p.fm6.enabled = b;
+            }
+            if let Some(v) = args.get("fm6_mix").and_then(Value::as_f64) {
+                p.fm6.mix = (v as f32).clamp(0.0, 1.0);
+            }
+            if let Some(b) = args.get("unison_enabled").and_then(Value::as_bool) {
+                p.unison.enabled = b;
+            }
+            if let Some(v) = args.get("unison_voices").and_then(Value::as_u64) {
+                p.unison.voices = (v as u32).clamp(2, 16);
+            }
+            if let Some(v) = args.get("unison_detune_cents").and_then(Value::as_f64) {
+                p.unison.detune_cents = (v as f32).clamp(0.0, 100.0);
+            }
+            Command::SetProLabParams {
+                fm6: Box::new(p.fm6),
+                unison: p.unison,
+                studio_fx: Box::new(p.studio_fx),
+                physical_mesh: p.physical_mesh,
+                wdf_circuit: p.wdf_circuit,
+            }
+            .dispatch(engine)
+        }
+        "set_studio_fx" => {
+            let mut p = engine.active_patch().clone();
+            if let Some(b) = args.get("enabled").and_then(Value::as_bool) {
+                p.studio_fx.enabled = b;
+            }
+            if let Some(v) = args.get("ott_depth").and_then(Value::as_f64) {
+                p.studio_fx.ott_depth = (v as f32).clamp(0.0, 1.0);
+                p.studio_fx.ott_enabled = p.studio_fx.ott_depth > 0.001;
+            }
+            if let Some(v) = args.get("conv_mix").and_then(Value::as_f64) {
+                p.studio_fx.conv_mix = (v as f32).clamp(0.0, 1.0);
+                p.studio_fx.conv_enabled = p.studio_fx.conv_mix > 0.001;
+            }
+            if let Some(v) = args.get("shimmer_mix").and_then(Value::as_f64) {
+                p.studio_fx.shimmer_mix = (v as f32).clamp(0.0, 1.0);
+                p.studio_fx.shimmer_enabled = p.studio_fx.shimmer_mix > 0.001;
+            }
+            if let Some(v) = args.get("tape_wow").and_then(Value::as_f64) {
+                p.studio_fx.tape_wow = (v as f32).clamp(0.0, 1.0);
+                p.studio_fx.tape_enabled = p.studio_fx.tape_wow > 0.001;
+            }
+            Command::SetProLabParams {
+                fm6: Box::new(p.fm6),
+                unison: p.unison,
+                studio_fx: Box::new(p.studio_fx),
+                physical_mesh: p.physical_mesh,
+                wdf_circuit: p.wdf_circuit,
+            }
+            .dispatch(engine)
+        }
+        "set_physical_wdf" => {
+            let mut p = engine.active_patch().clone();
+            if let Some(b) = args.get("mesh_enabled").and_then(Value::as_bool) {
+                p.physical_mesh.enabled = b;
+            }
+            if let Some(m) = args.get("material").and_then(Value::as_str) {
+                p.physical_mesh.material = parse_physical_material(m);
+            }
+            if let Some(v) = args.get("tension").and_then(Value::as_f64) {
+                p.physical_mesh.tension = (v as f32).clamp(0.05, 0.44);
+            }
+            if let Some(v) = args.get("mesh_mix").and_then(Value::as_f64) {
+                p.physical_mesh.mix = (v as f32).clamp(0.0, 1.0);
+            }
+            if let Some(w) = args.get("wdf_mode").and_then(Value::as_str) {
+                p.wdf_circuit.mode = parse_wdf_mode(w);
+            }
+            if let Some(v) = args.get("wdf_drive").and_then(Value::as_f64) {
+                p.wdf_circuit.drive = (v as f32).clamp(0.0, 3.0);
+            }
+            Command::SetProLabParams {
+                fm6: Box::new(p.fm6),
+                unison: p.unison,
+                studio_fx: Box::new(p.studio_fx),
+                physical_mesh: p.physical_mesh,
+                wdf_circuit: p.wdf_circuit,
+            }
+            .dispatch(engine)
+        }
+        "set_ddsp_timbre" => {
+            let mut ddsp = engine.active_patch().ddsp;
+            if let Some(b) = args.get("enabled").and_then(Value::as_bool) {
+                ddsp.enabled = b;
+            }
+            if let Some(s) = args.get("timbre_a").and_then(Value::as_str) {
+                ddsp.timbre_a = parse_ddsp_timbre(s);
+            }
+            if let Some(s) = args.get("timbre_b").and_then(Value::as_str) {
+                ddsp.timbre_b = parse_ddsp_timbre(s);
+            }
+            if let Some(v) = args.get("morph").and_then(Value::as_f64) {
+                ddsp.morph = (v as f32).clamp(0.0, 1.0);
+            }
+            if let Some(v) = args.get("bow_pressure").and_then(Value::as_f64) {
+                ddsp.bow_pressure = (v as f32).clamp(0.0, 1.0);
+            }
+            if let Some(v) = args.get("breath_noise").and_then(Value::as_f64) {
+                ddsp.breath_noise = (v as f32).clamp(0.0, 1.0);
+            }
+            if let Some(v) = args.get("mix").and_then(Value::as_f64) {
+                ddsp.mix = (v as f32).clamp(0.0, 1.0);
+            }
+            Command::SetDdspParams { ddsp }.dispatch(engine)
+        }
+        "set_perf_master" => {
+            let mut p = engine.active_patch().clone();
+            if let Some(s) = args.get("chord_mode").and_then(Value::as_str) {
+                p.chord_mem.chord_mode = parse_chord_mode(s);
+            }
+            if let Some(s) = args.get("scale_lock").and_then(Value::as_str) {
+                p.chord_mem.scale_lock = parse_scale_lock(s);
+            }
+            if let Some(b) = args.get("vocoder_enabled").and_then(Value::as_bool) {
+                p.vocoder.enabled = b;
+            }
+            if let Some(v) = args.get("scene_crossfade").and_then(Value::as_f64) {
+                p.scenes.ensure_len();
+                p.scenes.crossfade = (v as f32).clamp(0.0, 1.0);
+                p.scenes.blended_crossfade().apply_to(&mut p);
+            }
+            if let Some(b) = args.get("mastering_enabled").and_then(Value::as_bool) {
+                p.mastering.enabled = b;
+            }
+            if let Some(v) = args.get("stereo_width").and_then(Value::as_f64) {
+                p.mastering.stereo_width = (v as f32).clamp(0.0, 2.0);
+            }
+            if let Some(v) = args.get("limiter_ceiling_db").and_then(Value::as_f64) {
+                p.mastering.limiter_ceiling_db = (v as f32).clamp(-6.0, -0.1);
+            }
+            Command::SetPerfMasterParams {
+                chord_mem: p.chord_mem,
+                vocoder: p.vocoder,
+                scenes: Box::new(p.scenes),
+                mastering: p.mastering,
+            }
+            .dispatch(engine)
+        }
+        other => Err(synthcraft_core::SynthError::Validation(format!(
+            "Unknown tool '{other}'"
+        ))),
     }
 }
 
-fn mcp_tools_schema() -> Value {
+pub(crate) fn mcp_tools_schema() -> Value {
     json!([
         { "name": "synth_status", "description": "Get SynthCraft status, active patch, BPM, Camelot key, sample rate, and CLAP plugin ID.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "synth_summary", "description": "Return full active patch parameters and 16-step sequencer state.", "inputSchema": { "type": "object", "properties": {} } },
@@ -2751,27 +2809,6 @@ fn export_wasm_bundle(output_dir: &Path) -> Result<Value, synthcraft_core::Synth
     }))
 }
 
-fn run_mcp_stdio(engine: &mut SynthEngine, db_path: &Path, policy: &PathPolicy) {
-    let stdin = io::stdin();
-    let mut stdout = io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(raw) = line else { break };
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let Ok(req) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
-        };
-        if let Some(resp) = handle_mcp_request(&req, engine, db_path, policy) {
-            if let Ok(s) = serde_json::to_string(&resp) {
-                let _ = writeln!(stdout, "{s}");
-                let _ = stdout.flush();
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2873,12 +2910,40 @@ mod tests {
 mod bug098_negotiate_tests {
     use super::*;
 
+    fn negotiate_via_server(version: Option<&str>) -> String {
+        let mut eng = SynthEngine::default();
+        let mut db = std::env::temp_dir();
+        db.push(format!("synthcraft_bug098_{}.db", std::process::id()));
+        let req = match version {
+            Some(v) => json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": { "protocolVersion": v }
+            }),
+            None => json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize"
+            }),
+        };
+        let resp =
+            handle_mcp_request(&req, &mut eng, &db, &PathPolicy::default()).unwrap_or_default();
+        let _ = std::fs::remove_file(&db);
+        resp["result"]["protocolVersion"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    }
+
     #[test]
     fn initialize_echoes_a_supported_client_version() {
-        let p = |v: &str| serde_json::json!({ "protocolVersion": v });
-        assert_eq!(negotiate_protocol(Some(&p("2024-11-05"))), "2024-11-05");
-        assert_eq!(negotiate_protocol(Some(&p("2025-06-18"))), "2025-06-18");
-        assert_eq!(negotiate_protocol(Some(&p("1999-01-01"))), PROTOCOL_VERSION);
-        assert_eq!(negotiate_protocol(None), PROTOCOL_VERSION);
+        assert_eq!(negotiate_via_server(Some("2024-11-05")), "2024-11-05");
+        assert_eq!(negotiate_via_server(Some("2025-06-18")), "2025-06-18");
+        assert_eq!(
+            negotiate_via_server(Some("1999-01-01")),
+            craft_biz::mcp::PROTOCOL_VERSION
+        );
+        assert_eq!(negotiate_via_server(None), craft_biz::mcp::PROTOCOL_VERSION);
     }
 }

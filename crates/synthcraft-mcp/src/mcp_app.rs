@@ -9,17 +9,13 @@ pub const TOOL_NAME: &str = "synthcraft_dashboard";
 
 const EMBEDDED_HTML: &str = include_str!("dashboard.html");
 
-pub fn resources_list() -> Value {
+pub fn resource_entry() -> Value {
     json!({
-        "resources": [
-            {
-                "uri": APP_URI,
-                "name": "SynthCraft Dashboard",
-                "description": "Interactive SynthCraft modular DSP synthesizer dashboard.",
-                "mimeType": APP_MIME,
-                "_meta": { "ui": { "prefersBorder": false } }
-            }
-        ]
+        "uri": APP_URI,
+        "name": "SynthCraft Dashboard",
+        "description": "Interactive SynthCraft modular DSP synthesizer dashboard.",
+        "mimeType": APP_MIME,
+        "_meta": { "ui": { "prefersBorder": false } }
     })
 }
 
