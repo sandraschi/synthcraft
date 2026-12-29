@@ -1,5 +1,7 @@
 //! SynthCraft L3 Native Desktop Entry Point.
 #![forbid(unsafe_code)]
+// No console window beside the app when it is started from the Start menu.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
 mod audio_io;
