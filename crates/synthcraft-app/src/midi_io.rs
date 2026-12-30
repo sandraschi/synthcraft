@@ -3,6 +3,7 @@
 //! patch parameters are forwarded to the UI thread, which owns the patch.
 
 use crate::audio_io::AudioMsg;
+use crate::midi_ready::{midi_answers, NO_ANSWER};
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
@@ -32,6 +33,9 @@ pub struct MidiHandle {
 }
 
 pub fn list_ports() -> Vec<String> {
+    if !midi_answers() {
+        return Vec::new();
+    }
     let Ok(input) = MidiInput::new("synthcraft-list") else {
         return Vec::new();
     };
@@ -50,6 +54,9 @@ pub fn connect(
     shared: Arc<MidiShared>,
     repaint: egui::Context,
 ) -> Result<MidiHandle, String> {
+    if !midi_answers() {
+        return Err(NO_ANSWER.into());
+    }
     let mut input = MidiInput::new("synthcraft").map_err(|e| format!("MIDI init failed: {e}"))?;
     input.ignore(Ignore::All);
     let ports = input.ports();
@@ -130,6 +137,9 @@ impl MidiOutHandle {
 }
 
 pub fn list_output_ports() -> Vec<String> {
+    if !midi_answers() {
+        return Vec::new();
+    }
     let Ok(output) = MidiOutput::new("synthcraft-out-list") else {
         return Vec::new();
     };
@@ -141,6 +151,9 @@ pub fn list_output_ports() -> Vec<String> {
 }
 
 pub fn connect_output(name: &str) -> Result<MidiOutHandle, String> {
+    if !midi_answers() {
+        return Err(NO_ANSWER.into());
+    }
     let output =
         MidiOutput::new("synthcraft-out").map_err(|e| format!("MIDI output init failed: {e}"))?;
     let ports = output.ports();

@@ -8,6 +8,7 @@ mod drums_ui;
 mod help_docs;
 mod live;
 mod midi_io;
+mod midi_ready;
 mod mod_wavetable_ui;
 mod netfetch;
 mod nextgen_ui;

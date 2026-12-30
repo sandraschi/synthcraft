@@ -111,6 +111,9 @@ impl SynthCraftApp {
     pub fn refresh_midi_ports(&mut self) {
         self.midi_ports = list_ports();
         self.engine.midi_hw.available_ports = self.midi_ports.clone();
+        if !crate::midi_ready::midi_answers() {
+            self.status_line = crate::midi_ready::NO_ANSWER.into();
+        }
     }
 
     pub fn connect_midi(&mut self, name: &str) {
