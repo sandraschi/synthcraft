@@ -7,6 +7,8 @@
 
 ### Fixed
 - The window opens when the MIDI service of Windows does not answer. The app waited for it without end; now it waits four seconds at most and says so.
+- The programs start on a Windows without the Visual C++ runtime. 0.8.1 needs `VCRUNTIME140.dll` and does not start on a fresh Windows.
+- No black console window opens beside the app.
 - HELP and the CLI guide showed `load-drum-preset` with options it does not have.
 - `serde_json` 1.0.157 closes three security advisories, one of them a stack overflow on hostile JSON.
 
