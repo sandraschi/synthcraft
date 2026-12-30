@@ -1,4 +1,4 @@
-# SynthCraft v0.8.1 -- Help & User Guide
+# SynthCraft v0.8.2 -- Help & User Guide
 
 ## Get Started
 
@@ -100,4 +100,4 @@ SynthCraft is part of the `sandraschi` Pure-Rust ArtCraft ecosystem alongside `d
 ## Planned Extensions
 
 No roadmap file in this repo (as of 2026-12-13). The README and the browser handbook describe
-what is built in v0.8.1.
+what is built in v0.8.2.

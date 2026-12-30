@@ -1,3 +1,26 @@
+# SynthCraft v0.8.2
+
+- **It starts on every Windows 10 and 11 PC.** 0.8.1 and older need a Microsoft runtime file (`VCRUNTIME140.dll`) that a fresh Windows does not have, and stop with an error. 0.8.2 needs nothing extra. If an older version did not start for you, install this one over it.
+- **No black console window** opens beside the app any more.
+- **The window opens even when the MIDI service of Windows does not answer.** The app used to wait for it without end.
+- **New: export to other music software** as a `.dawproject` session with tempo, synth notes, drum notes and a stereo recording, on the page **DJCraft Stem & WAV Forge**. The file follows the official schema; it has not been opened in a DAW yet.
+- **AI assistants:** the server tells the assistant which of its 75 tools only read and which change something, and `synthcraft-mcp mcp setup` prepares an assistant for it.
+- Security updates of `serde_json` and, for Linux builds, `zbus`.
+
+Started from a terminal, `synthcraft-app --help` and `--version` now print only when the output is redirected. `synthcraft-mcp` is unchanged there.
+
+## Install
+
+- **App:** download the per-user `synthcraft-0.8.2-setup.exe`. It needs no admin rights and adds a Start menu entry and an uninstaller. The plain `.exe` files and the portable zip work without installing.
+- **Plug-in:** copy `SynthCraft.clap` to `%LOCALAPPDATA%\Programs\Common\CLAP`, then rescan plug-ins in your music software.
+- **Claude Desktop:** open `synthcraft-v0.8.2.mcpb`. Remove an older bundle first.
+
+`SHA256SUMS.txt` lists the checksums. The files are not signed: Windows SmartScreen may ask, choose "More info", then "Run anyway". The owner's manual (PDF and EPUB) is with [release 0.8.0](https://github.com/sandraschi/synthcraft/releases/tag/v0.8.0) and still applies.
+
+---
+
+_Previous release notes, kept for reference (full history in CHANGELOG.md):_
+
 # SynthCraft v0.8.1
 
 - **Claude Desktop bundle fixed.** The 0.8.0 bundle never started. This one does, and asks for two folders when you install it: one it may read from and one it may save to. Remove the old bundle first.

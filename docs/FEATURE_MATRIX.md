@@ -1,4 +1,4 @@
-# SynthCraft -- Complete Feature Matrix (`v0.8.1`)
+# SynthCraft -- Complete Feature Matrix (`v0.8.2`)
 
 Capabilities marked `Implemented` are verified by automated tests (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `[craft-floor] ok synthcraft`).
 
