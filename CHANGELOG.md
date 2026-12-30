@@ -6,6 +6,8 @@
 - Export a pattern as a `.dawproject` session for other DAWs: tempo, synth notes, General MIDI drum notes and a stereo 24-bit render. In the app on **DJCraft Stem & WAV Forge**, as `synthcraft-mcp export-dawproject`, and as the MCP tool `export_dawproject` (75 tools). Valid against the official DAWproject 1.0 schema; not yet opened in a DAW.
 
 ### Fixed
+- The programs start on a Windows without the Visual C++ runtime. 0.8.1 needs `VCRUNTIME140.dll` and does not start on a fresh Windows.
+- No black console window opens beside the app.
 - HELP and the CLI guide showed `load-drum-preset` with options it does not have.
 - `serde_json` 1.0.157 closes three security advisories, one of them a stack overflow on hostile JSON.
 
