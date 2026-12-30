@@ -35,7 +35,7 @@ The [release page](https://github.com/sandraschi/synthcraft/releases/tag/v0.8.2)
 
 **As a plug-in in your music software:** the installer contains the app only. Download the Windows plug-in, [SynthCraft.clap](https://github.com/sandraschi/synthcraft/releases/download/v0.8.2/SynthCraft.clap), and copy it to `%LOCALAPPDATA%\Programs\Common\CLAP`. The VCV Rack module has to be built from source. Details: [docs/PLUGINS.md](docs/PLUGINS.md).
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-manual-v0.8.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-manual-v0.8.0.pdf) ([source files](docs/booklet/)).
+> **User Guide & Owner's Manual**: Start with the task-oriented [**User Guide**](docs/guide/index.md), or download the offline [**EPUB 3 e-book**](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-manual-v0.8.0.epub) (Apple Books, Kindle, Kobo, Calibre) or [**Print-Ready A5 PDF**](https://github.com/sandraschi/synthcraft/releases/download/v0.8.0/synthcraft-manual-v0.8.0.pdf) ([source files](docs/booklet/)).
 
 ## Quick Start
 
