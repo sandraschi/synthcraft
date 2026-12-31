@@ -2283,6 +2283,25 @@ impl Drop for SynthCraftApp {
     }
 }
 
+fn synthcraft_user_guide_url() -> String {
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let candidate = d.join("docs").join("guide").join("index.md");
+                if candidate.is_file() {
+                    let normalized = candidate.to_string_lossy().replace('\\', "/");
+                    return format!("file:///{normalized}");
+                }
+                dir = d.parent();
+            } else {
+                break;
+            }
+        }
+    }
+    "https://github.com/sandraschi/synthcraft/blob/main/docs/guide/index.md".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2464,21 +2483,3 @@ mod tests {
     }
 }
 
-fn synthcraft_user_guide_url() -> String {
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent();
-        for _ in 0..4 {
-            if let Some(d) = dir {
-                let candidate = d.join("docs").join("guide").join("index.md");
-                if candidate.is_file() {
-                    let normalized = candidate.to_string_lossy().replace('\\', "/");
-                    return format!("file:///{normalized}");
-                }
-                dir = d.parent();
-            } else {
-                break;
-            }
-        }
-    }
-    "https://github.com/sandraschi/synthcraft/blob/main/docs/guide/index.md".to_string()
-}
