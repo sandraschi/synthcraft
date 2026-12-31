@@ -44,4 +44,7 @@ SynthCraft is dual-licensed under `MIT OR Apache-2.0` and authored by Sandra Sch
 - `docs/booklet/synthcraft-manual-v0.8.0.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.8.0.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/booklet/synthcraft-manual-v0.8.0.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.8.2.designcraft` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.8.2.epub` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
+- `docs/booklet/synthcraft-manual-v0.8.2.pdf` -- Owner's manual generated from this repository's own Markdown docs and screenshots with Storytold DesignCraft (`designcraft-cli`) by Sandra Schipal (`MIT OR Apache-2.0`).
 - `docs/assets/synthcraft_genesis_comic.jpg` -- Comic strip made for this project by Sandra Schipal (`MIT OR Apache-2.0`).
