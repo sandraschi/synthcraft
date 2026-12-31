@@ -2482,4 +2482,3 @@ mod tests {
         let _ = std::fs::remove_file(&app.db_path);
     }
 }
-
