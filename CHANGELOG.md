@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.3 - 2026-12-31
+
+### Added
+- Task-oriented 8-chapter User Guide under `docs/guide/` (Eurorack, sound engines, sequencer/drums, cathedral pipe organ, FX/mastering/plugins, CLI/MCP, and troubleshooting).
+- `Help -> User Guide...` menu item opening the local `docs/guide/index.md` (with GitHub fallback).
+- Rebuilt offline PDF and EPUB 3 Owner's Manual (`docs/booklet/`) directly from `docs/guide/`.
+
 ## 0.8.2 - 2026-12-30
 
 ### Added
