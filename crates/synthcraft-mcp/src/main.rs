@@ -8,7 +8,9 @@ mod mcp_host;
 
 use clap::{Parser, Subcommand};
 use craft_biz::mcp::ParamCheck;
-use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupOptions};
+use craft_biz::mcp_setup::{
+    left_unchanged, run_setup, ClientKind, ServerEntry, SetupAction, SetupOptions,
+};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use synthcraft_core::sandbox::PathPolicy;
@@ -685,12 +687,72 @@ fn build_mcp_config(cli: &Cli) -> Result<mcp_host::McpRunConfig, String> {
     })
 }
 
+/// A path as the client has to pass it: it starts the server in a folder of its own.
+fn from_anywhere(path: &Path) -> Result<String, String> {
+    std::path::absolute(path)
+        .map(|p| p.display().to_string())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The options a client has to start the server with, so it runs as `mcp setup` was called.
+/// The folders are checked here, so a wrong one is noticed now and not when the client starts.
+/// Not for removing: they may be gone by then, and older versions wrote entries without them.
+fn client_args(cli: &Cli, remove: bool) -> Result<Vec<String>, String> {
+    if cli.http_info_file.is_some() || cli.http_token_file.is_some() {
+        return Err(
+            "setup registers the stdio server; the --http options do not apply to it".into(),
+        );
+    }
+    ParamCheck::parse(&cli.param_check)?;
+    if !remove
+        && !PathPolicy::new(&cli.automation_read_roots, &cli.automation_write_roots)
+            .map_err(|e| e.to_string())?
+            .is_complete()
+    {
+        return Err("the MCP server does not start without --automation-read-root and --automation-write-root, so setup needs both".into());
+    }
+    let mut args = Vec::new();
+    for (flag, roots) in [
+        ("--automation-read-root", &cli.automation_read_roots),
+        ("--automation-write-root", &cli.automation_write_roots),
+    ] {
+        for root in roots {
+            args.push(flag.to_string());
+            args.push(from_anywhere(root)?);
+        }
+    }
+    args.push("--mcp".to_string());
+    for (on, flag) in [
+        (cli.compact, "--compact"),
+        (cli.all_tools, "--all-tools"),
+        (cli.structured, "--structured"),
+    ] {
+        if on {
+            args.push(flag.to_string());
+        }
+    }
+    if cli.param_check != "off" {
+        args.push("--param-check".to_string());
+        args.push(cli.param_check.clone());
+    }
+    if let Some(db) = &cli.db {
+        args.push("--db".to_string());
+        // SQLite's name for a database in memory is no path.
+        args.push(if db.as_os_str() == ":memory:" {
+            ":memory:".to_string()
+        } else {
+            from_anywhere(db)?
+        });
+    }
+    Ok(args)
+}
+
 fn run_mcp_setup(
-    cli: &Cli,
     dry_run: bool,
     client: Option<String>,
     force: bool,
     remove: bool,
+    args: Vec<String>,
 ) -> Result<(), String> {
     let filter = match client {
         Some(ref c) => Some(ClientKind::parse(c)?),
@@ -699,19 +761,6 @@ fn run_mcp_setup(
     let exe = std::env::current_exe()
         .map(|p| craft_biz::confine::plain(p).display().to_string())
         .unwrap_or_else(|_| "synthcraft-mcp".to_string());
-    let mut args = Vec::new();
-    for root in &cli.automation_read_roots {
-        args.push("--automation-read-root".to_string());
-        args.push(root.display().to_string());
-    }
-    for root in &cli.automation_write_roots {
-        args.push("--automation-write-root".to_string());
-        args.push(root.display().to_string());
-    }
-    args.push("--mcp".to_string());
-    if cli.compact {
-        args.push("--compact".to_string());
-    }
     let entry = ServerEntry {
         server_name: "synthcraft".to_string(),
         command: exe,
@@ -723,19 +772,31 @@ fn run_mcp_setup(
         remove,
     };
     let mut report = Vec::new();
+    let mut left = Vec::new();
     for res in run_setup(&entry, filter, &opts) {
         match res {
-            Ok(out) => report.push(json!({
-                "server": entry.server_name,
-                "client": out.client,
-                "config_path": out.config_path,
-                "action": out.action,
-                "detail": out.detail,
-            })),
-            Err(err) => report.push(json!({
-                "server": entry.server_name,
-                "error": err,
-            })),
+            Ok(out) => {
+                if matches!(
+                    out.action,
+                    SetupAction::SkippedCustom | SetupAction::SkippedUnparseable
+                ) {
+                    left.push(out.client.to_string());
+                }
+                report.push(json!({
+                    "server": entry.server_name,
+                    "client": out.client,
+                    "config_path": out.config_path,
+                    "action": out.action,
+                    "detail": out.detail,
+                }));
+            }
+            Err(err) => {
+                left.push(err.clone());
+                report.push(json!({
+                    "server": entry.server_name,
+                    "error": err,
+                }));
+            }
         }
     }
     println!(
@@ -743,7 +804,10 @@ fn run_mcp_setup(
         serde_json::to_string_pretty(&json!({ "dry_run": dry_run, "results": report }))
             .unwrap_or_default()
     );
-    Ok(())
+    if left.is_empty() {
+        return Ok(());
+    }
+    Err(left_unchanged(&left))
 }
 
 fn real_main() {
@@ -763,7 +827,9 @@ fn real_main() {
             eprintln!("error: --mcp and --http cannot be combined with `mcp setup`");
             std::process::exit(2);
         }
-        if let Err(e) = run_mcp_setup(&cli, *dry_run, client.clone(), *force, *remove) {
+        let done = client_args(&cli, *remove)
+            .and_then(|args| run_mcp_setup(*dry_run, client.clone(), *force, *remove, args));
+        if let Err(e) = done {
             eprintln!("error: {e}");
             std::process::exit(1);
         }

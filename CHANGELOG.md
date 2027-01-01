@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+- `synthcraft-mcp mcp setup` hands all start options on to the client (`--all-tools`, `--structured`, `--param-check` and `--db` were lost) and writes folders out in full. Without the two automation folders, or with one that does not exist, it is an error: the client got a server that refused to start.
+- `mcp setup` ends with an error when it left an entry as it was, and says what `--force` overwrites.
+- `mcp setup` could break a Codex `config.toml` in which the server was written with quotes or in an inline table. On Linux and macOS a private client file stays private and keeps its owner, and a linked one stays a link.
+
 ## 0.8.3 - 2026-12-31
 
 ### Added
